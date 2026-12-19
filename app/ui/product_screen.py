@@ -21,7 +21,7 @@ from app.models import product as product_model
 from app.models.category import Category
 from app.models.product import Product, ProductOption
 from app.models.seed import drink_options
-from app.ui.common import (BaseScreen, ModalDialog, ask_text, ask_yes_no, fill_tree, guard, make_tree,
+from app.ui.common import (BaseScreen, ModalDialog, ScrollFrame, ask_text, ask_yes_no, fill_tree, guard, make_tree,
                            show_error, show_info, show_success, show_warning)
 from app.ui.theme import FONTS
 from app.utils import excel_io, images
@@ -95,8 +95,13 @@ class ProductScreen(BaseScreen):
 
     # ------------------------------------------------------------ form side
     def _build_form(self) -> None:
-        form = tb.Labelframe(self.content, text="รายละเอียดเมนู", padding=C.PAD_M)
-        form.grid(row=0, column=1, sticky="nsew")
+        box = tb.Labelframe(self.content, text="รายละเอียดเมนู", padding=C.PAD_M)
+        box.grid(row=0, column=1, sticky="nsew")
+        self._form_bar = tb.Frame(box)                  # ปุ่มบันทึก/ลบ อยู่นอกพื้นที่เลื่อน เห็นเสมอ
+        self._form_bar.pack(side="bottom", fill="x", pady=(C.PAD_S, 0))
+        scroll = ScrollFrame(box)                       # จอเตี้ย/DPI 125% ฟอร์มเลื่อนได้ ไม่หลุดขอบ
+        scroll.pack(fill="both", expand=True)
+        form = scroll.inner
         form.columnconfigure(1, weight=1)
         self.v: dict[str, tk.Variable] = {
             "name": tk.StringVar(), "category": tk.StringVar(), "price": tk.StringVar(),
@@ -145,7 +150,6 @@ class ProductScreen(BaseScreen):
 
         ob = tb.Labelframe(form, text="ตัวเลือก (ขนาด / ความหวาน / ท็อปปิ้ง)", padding=C.PAD_S)
         ob.grid(row=r, column=0, columnspan=3, sticky="nsew", pady=(C.PAD_S, 0))
-        form.rowconfigure(r, weight=1)
         self.opt_tree, oframe = make_tree(ob, [("type", "ประเภท", 90, "w"), ("name", "ชื่อ", 140, "w"),
                                                ("delta", "+ราคา", 70, "e")], height=3)
         tb.Button(ob, text="ใส่ชุดตัวเลือกเครื่องดื่มมาตรฐาน", bootstyle="dark-link",
@@ -167,8 +171,7 @@ class ProductScreen(BaseScreen):
         tb.Button(add, text="ลบ", bootstyle="danger-outline", command=self.remove_option).pack(side="left")
         r += 1
 
-        bar = tb.Frame(form)
-        bar.grid(row=r, column=0, columnspan=3, sticky="ew", pady=(C.PAD_M, 0))
+        bar = self._form_bar
         tb.Button(bar, text="💾 บันทึก (Ctrl+S)", bootstyle="success", command=self.save).pack(side="left")
         self.btn_delete = tb.Button(bar, text="🗑 ลบเมนู", bootstyle="danger-outline", command=self.delete)
         self.btn_delete.pack(side="right")

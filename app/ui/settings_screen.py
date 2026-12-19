@@ -19,7 +19,7 @@ from app.models import user as user_model
 from app.models.user import User
 from app.services import promptpay
 from app.services.sound import player as sound
-from app.ui.common import (BaseScreen, ModalDialog, ask_text, ask_yes_no, fill_tree, guard, make_tree,
+from app.ui.common import (BaseScreen, ModalDialog, ScrollFrame, ask_text, ask_yes_no, fill_tree, guard, make_tree,
                            run_async, show_error, show_success, show_warning, try_run)
 from app.ui.db_settings_dialog import DbSettingsDialog
 from app.ui.theme import FONTS
@@ -60,8 +60,17 @@ class SettingsScreen(BaseScreen):
         self.refresh_users()
 
     # =========================================================== shop
+    def _scroll_tab(self, nb: tb.Notebook) -> tuple[tb.Frame, tb.Frame, tb.Frame]:
+        """แท็บที่เนื้อหาเลื่อนได้ (จอเตี้ย/DPI 125%) + แถบปุ่มด้านล่างที่เห็นเสมอ คืน (outer, inner, bar)"""
+        outer = tb.Frame(nb, padding=(C.PAD_L, C.PAD_M))
+        bar = tb.Frame(outer)
+        bar.pack(side="bottom", fill="x", pady=(C.PAD_S, 0))
+        scroll = ScrollFrame(outer)
+        scroll.pack(fill="both", expand=True)
+        return outer, scroll.inner, bar
+
     def _shop_tab(self, nb: tb.Notebook) -> tb.Frame:
-        f = tb.Frame(nb, padding=C.PAD_L)
+        outer, f, bottom = self._scroll_tab(nb)
         f.columnconfigure(1, weight=1)
         s, a = self.cfg.shop, self.cfg.app
         self.shop_vars: dict[str, tk.Variable] = {
@@ -98,9 +107,8 @@ class SettingsScreen(BaseScreen):
         _row(f, 9, "พร้อมเพย์", pp, "เบอร์มือถือ / เลขบัตร ปชช. / นิติบุคคล / e-Wallet")
         _row(f, 10, "ชื่อบัญชีพร้อมเพย์", tb.Entry(f, textvariable=v["promptpay_name"]),  # type: ignore[arg-type]
              "แสดงให้ลูกค้าตรวจก่อนโอน")
-        tb.Button(f, text="💾 บันทึก", bootstyle="success", command=self.save_shop).grid(
-            row=11, column=1, sticky="w", pady=(C.PAD_S, 0))
-        return f
+        tb.Button(bottom, text="💾 บันทึก", bootstyle="success", command=self.save_shop).pack(side="left")
+        return outer
 
     def test_qr(self) -> None:
         pid = str(self.shop_vars["promptpay_id"].get()).strip()
@@ -157,7 +165,7 @@ class SettingsScreen(BaseScreen):
 
     # =========================================================== db
     def _db_tab(self, nb: tb.Notebook) -> tb.Frame:
-        f = tb.Frame(nb, padding=C.PAD_L)
+        outer, f, _bar = self._scroll_tab(nb)
         self.db_info = tb.Label(f, text="", font=FONTS.body, justify="left")
         self.db_info.pack(anchor="w")
         self._render_db_info()
@@ -190,7 +198,7 @@ class SettingsScreen(BaseScreen):
         tb.Label(up, text="วาง latest.json + ตัวติดตั้งเวอร์ชันใหม่ในโฟลเดอร์นี้ (เช่น \\\\POS-SERVER\\CoffeePOS-Update) "
                           "ทุกเครื่องจะถามให้อัปเดตตอนเปิดโปรแกรม — ว่าง = ไม่เช็ก",
                  font=FONTS.small, foreground=C.COLOR_MUTED, wraplength=900, justify="left").pack(anchor="w")
-        return f
+        return outer
 
     def save_station(self) -> None:
         from app import station

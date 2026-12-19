@@ -59,7 +59,8 @@ def setup_theme(root: tb.Window) -> None:
     style = root.style
     style.configure(".", font=FONTS.body)
     style.configure("TButton", font=FONTS.body, padding=(C.PAD_M, C.PAD_S))
-    style.configure("Treeview", font=FONTS.body, rowheight=34)
+    linespace = tkfont.Font(root=root, font=FONTS.body).metrics("linespace")
+    style.configure("Treeview", font=FONTS.body, rowheight=max(34, int(linespace * 1.6)))   # ตาม DPI จริง
     style.configure("Treeview.Heading", font=FONTS.body_bold)
     style.configure("TNotebook.Tab", font=FONTS.body, padding=(C.PAD_M, C.PAD_S))
 
