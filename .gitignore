@@ -16,3 +16,6 @@ cache/
 # PyInstaller
 dist/
 build/work/
+
+# release build / installer
+build/release/

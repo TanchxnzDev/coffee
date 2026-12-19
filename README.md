@@ -1,102 +1,74 @@
 # ☕ Coffee POS
 
-ระบบขายหน้าร้านกาแฟแบบ Desktop (Windows, offline) — Python + Tkinter/ttkbootstrap + MySQL/MariaDB
+ระบบขายหน้าร้านกาแฟแบบ Desktop สำหรับ Windows — ทำงาน offline บนเครื่องร้าน ใช้ MySQL/MariaDB
+เชื่อม Telegram, LINE, Google Drive และ AI ได้ผ่านระบบปลั๊กอินที่ **ใช้คีย์ของร้านเอง (BYOK)**
+
+**Python 3.11+ · Tkinter + ttkbootstrap · MySQL 8 / MariaDB (XAMPP) · PyInstaller · Windows 10/11**
+
+![หน้าขาย](docs/screenshots/order.png)
+
+| ชำระเงินด้วย QR พร้อมเพย์ | จอลูกค้า (จอที่ 2) |
+|---|---|
+| ![QR พร้อมเพย์](docs/screenshots/payment_qr.png) | ![จอลูกค้า](docs/screenshots/customer_display_qr.png) |
+
+| ตรวจนับสต็อก | ปลั๊กอิน |
+|---|---|
+| ![ตรวจนับสต็อก](docs/screenshots/stock_count.png) | ![ปลั๊กอิน](docs/screenshots/plugins.png) |
+
+---
 
 ## ความสามารถ
 
-| หน้าจอ | ทำอะไรได้ |
+**ขายหน้าร้าน**
+- การ์ดเมนูแยกหมวด, เลือกขนาด/ความหวาน/ท็อปปิ้ง, ค้นหา
+- ปืนบาร์โค้ด (USB HID) — แยกการยิงปืนออกจากการพิมพ์มือด้วยความเร็ว, เสียงแจ้งผล 3 แบบ
+- ชำระเงินสด / **QR พร้อมเพย์ (Thai QR, ฝังยอดเงิน)** / บัตร, ส่วนลด, เงินทอน, ใบเสร็จ
+- พักบิล / เรียกบิล / ยกเลิกบิล, ใช้คีย์บอร์ดล้วนได้ (F2–F8)
+- **จอลูกค้า** บนจอที่ 2: รายการที่สั่งแบบ real-time → QR ตัวใหญ่ → ขอบคุณ
+
+**หลังร้าน**
+- จัดการเมนู (รูป, บาร์โค้ด, ต้นทุน, ตัวเลือก), Import/Export Excel
+- สต็อก: รับเข้า / เบิก / ปรับยอด, แจ้งเตือนใกล้หมด, stock card
+- **ตรวจนับสต็อก** ตามรอบ (ทุกวัน / 7 วัน / เดือน) — ขายระหว่างนับได้โดยยอดไม่เพี้ยน
+- รายงาน: ยอดขาย, กำไร (ใช้ต้นทุน ณ วันที่ขาย), Top 10, ช่องทางชำระ, รายการบิล, ความเคลื่อนไหวสต็อก
+
+**ความปลอดภัยและความทนทาน**
+- ผู้ใช้/สิทธิ์ (admin / พนักงาน), รหัสผ่าน PBKDF2, audit log, ล็อกจออัตโนมัติ
+- รหัสผ่าน DB และคีย์ปลั๊กอินเก็บใน **Windows Credential Manager** (ไม่อยู่ในไฟล์)
+- DB หลุดแล้วต่อใหม่เอง, บันทึกบิล + ตัดสต็อกใน transaction เดียว
+- สำรองข้อมูลอัตโนมัติตอนปิดร้าน + **ทดสอบกู้คืนจริง** (กู้ลงฐานข้อมูลชั่วคราวแล้วนับแถว)
+- อัปเกรดฐานข้อมูลอัตโนมัติ (schema migration), กันเครื่องเวอร์ชันเก่าเขียนทับฐานข้อมูลใหม่
+
+**ปลั๊กอิน (BYOK)** — ร้านใส่คีย์ของตัวเอง กด "ทดสอบ" แล้วใช้ได้เลย ข้อมูลไม่ผ่านเซิร์ฟเวอร์กลาง
+
+| ปลั๊กอิน | ทำอะไร |
 |---|---|
-| ขายหน้าร้าน | การ์ดเมนูแยกหมวด, เลือกขนาด/ความหวาน/ท็อปปิ้ง, ปืนบาร์โค้ด (HID), เสียงแจ้งเตือน, ชำระเงินสด/**QR พร้อมเพย์ (ฝังยอดเงิน)**/บัตร + เงินทอน, พักบิล/เรียกบิล, ยกเลิกบิล, ใช้คีย์บอร์ดล้วนได้ |
-| จอลูกค้า | เปิดเต็มจอบนจอที่ 2 อัตโนมัติ: รอลูกค้า → รายการที่สั่ง (real-time) → ยอดชำระ + QR พร้อมเพย์ตัวใหญ่ / เงินทอน → ขอบคุณ (จอเดียว = เปิดเป็นหน้าต่าง) |
-| ตรวจนับสต็อก | กำหนดรอบนับรายสินค้า (ทุกวัน/7 วัน/เดือน), แจ้งเตือนเมื่อถึงรอบ, ใบตรวจนับ (กรอกด้วยคีย์บอร์ด, บันทึกร่าง, ยืนยันปรับยอด), รายงานความเคลื่อนไหวสต็อก วันนี้/7 วัน/เดือน/กำหนดเอง, Export Excel |
-| จัดการเมนู | เพิ่ม/แก้/ลบเมนู, รูป, บาร์โค้ด, ต้นทุน, ตัวเลือก, จัดการหมวด, Import/Export Excel |
-| สต็อก | รับเข้า, เบิกใช้, ปรับยอดตามที่นับได้, แจ้งเตือนใกล้หมด, ประวัติ (stock card) |
-| รายงาน | วันนี้/7 วัน/เดือนนี้/กำหนดเอง, Top 10, กำไร (ใช้ต้นทุน ณ วันที่ขาย), ช่องทางชำระ, รายการบิล (ดู/พิมพ์ซ้ำ/void), Export Excel |
-| ตั้งค่า | ข้อมูลร้าน/ใบเสร็จ/VAT, ฐานข้อมูล, เสียง, สำรอง-ทดสอบกู้คืน-กู้คืน, ผู้ใช้และสิทธิ์ |
-
-สิทธิ์: **ผู้ดูแล (admin)** ใช้ได้ทุกหน้า • **พนักงาน (staff)** ใช้ได้หน้าขาย, สต็อก และกรอกใบตรวจนับ (ผู้ดูแลเป็นคนยืนยันปรับยอด)
-
-เมนูอยู่ด้านบนแบบโปรแกรมทั่วไป: **เมนูบาร์** (ไฟล์ / ขาย / สินค้า / สต็อก / รายงาน / ตั้งค่า / ช่วยเหลือ) + **แถบปุ่มลัด** (Ctrl+1 … Ctrl+6)
-
-## ปลั๊กอิน (BYOK — ใช้คีย์ของร้านเอง)
-
-เมนู **ปลั๊กอิน → จัดการปลั๊กอิน** (ผู้ดูแลเท่านั้น): เลือกปลั๊กอิน → ใส่คีย์ → **บันทึก** → **ทดสอบ** → ติ๊ก **เปิดใช้**
-(แต่ละปลั๊กอินมีแท็บ **คู่มือ** บอกวิธีขอคีย์ทีละขั้น และแท็บ **ประวัติการส่ง**)
-
-| ปลั๊กอิน | ทำอะไร | ต้องใช้ |
-|---|---|---|
-| Telegram | แจ้งเตือน + พิมพ์ `/ยอด` `/สต็อก` `/ถาม …` จากมือถือ | Bot Token (@BotFather) + Chat ID (กด "หา Chat ID ให้") |
-| LINE | แจ้งเตือน (ส่งอย่างเดียว) | LINE Official Account: Channel Access Token + User/Group ID |
-| Google Drive / Sheets | อัปโหลด backup ขึ้น Drive + เพิ่มแถวยอดรายวันลง Sheet | Google Cloud project ของร้าน: OAuth client (Desktop app) |
-| AI — Claude / ChatGPT / DeepSeek / Gemini | ถามยอดเป็นภาษาไทย + สรุปยอดปิดร้าน | API Key ของผู้ให้บริการ (เปิดได้ทีละเจ้า) |
-| AI ในเครื่อง — Ollama | เหมือนข้างบน ข้อมูลไม่ออกนอกร้าน | ติดตั้ง Ollama + โมเดล |
-
-- **ปิดร้าน** (เมนู ไฟล์ → ปิดร้าน) = ส่งสรุปยอดผ่านปลั๊กอิน + สำรองข้อมูล + backup ขึ้น Drive; **ออกจากโปรแกรม** = ปิดเฉย ๆ ไม่ส่งสรุป
-- คีย์ทั้งหมดเก็บใน **Windows Credential Manager** (ไม่อยู่ในฐานข้อมูล / config / backup)
-- งานส่งออกนอกเครื่องเข้า **คิวรอส่ง** — เน็ตหลุด/ปิดโปรแกรมไม่หาย ส่งต่อเมื่อกลับมา (ลองใหม่ 1, 5, 15, 60 นาที…)
-- AI **อ่านได้อย่างเดียว** ผ่านฟังก์ชันรายงาน (`app/plugins/ai_tools.py`) ค่าเริ่มต้นเห็นเฉพาะยอดสรุป มีเพดานครั้ง/วัน และ token/เดือน
-- คำสั่ง Telegram ตอบเฉพาะ Chat ID ที่อนุญาต
-- ตรวจว่า .exe แพ็ค library ครบ: `coffee-pos.exe --selfcheck` → ดูผลที่ `logs\selfcheck.txt`
-- วิธีเพิ่มปลั๊กอินใหม่: [docs/PLUGINS.md](docs/PLUGINS.md)
-
-## QR พร้อมเพย์
-
-1. ตั้งค่า → ข้อมูลร้าน → ใส่ **พร้อมเพย์** (เบอร์มือถือ / เลขบัตรประชาชน / เลขนิติบุคคล / e-Wallet) และ **ชื่อบัญชี**
-2. กด **ทดสอบ QR 1 บาท** แล้วสแกนด้วยแอปธนาคาร ต้องขึ้นชื่อบัญชีและยอด 1 บาทถูกต้อง
-3. ตอนขาย: F4 → **F2 (QR พร้อมเพย์)** → QR ขึ้นทั้งจอพนักงานและจอลูกค้า (ยอดเงินฝังใน QR แล้ว)
-4. เห็นเงินเข้า (แจ้งเตือนแอปธนาคาร/สลิป) → กด **ได้รับเงินแล้ว (Enter)**
-
-> QR สร้างตามมาตรฐาน Thai QR Payment (EMVCo) ภายในโปรแกรม ไม่ส่งข้อมูลออกไปไหน
-> **ระบบไม่ยืนยันเงินเข้าอัตโนมัติ** — ต้องใช้ API ธนาคารหรือบริการตรวจสลิป (มีค่าใช้จ่าย) ต่อเพิ่มได้ที่ `app/services/promptpay.py`
-
-## จอลูกค้า (จอที่ 2)
-
-1. ต่อจอที่ 2 → กด **Win+P** เลือก **ขยาย (Extend)**
-2. ตั้งค่า → จอลูกค้า → เปิด "เปิดจอลูกค้าทุกครั้งหลังเข้าสู่ระบบ" → เลือกจอ (อัตโนมัติ = จอที่ไม่ใช่จอหลัก) → บันทึก
-3. เปิด/ปิดเร็ว ๆ: **F11** หรือคลิก "🖥 จอลูกค้า" ที่แถบสถานะด้านล่าง
-
-## ตรวจนับสต็อก
-
-1. แท็บ **รอบการนับ**: เลือกสินค้า (Ctrl/Shift เลือกหลายรายการ) → กด ทุกวัน / ทุก 7 วัน / ทุกเดือน
-2. ถึงรอบ ระบบเตือนที่แถบสถานะและหน้าตรวจนับ
-3. **เริ่มตรวจนับใหม่** → เลือกรอบ → พิมพ์ยอดที่นับได้ → Enter (ไปรายการถัดไป) — ปิดโปรแกรมกลางคันได้ ยอดที่กรอกบันทึกไว้แล้ว
-4. ผู้ดูแลกด **ยืนยันและปรับยอด** → ระบบปรับตามส่วนต่าง (ถ้ามีการขายระหว่างนับ ยอดขายไม่ถูกทับ)
-5. แท็บ **ความเคลื่อนไหวสต็อก**: ยกมา → รับเข้า / ขาย / เบิก / คืน / ปรับยอด / ตรวจนับ → คงเหลือ
+| Telegram | แจ้งเตือน (ปิดร้าน, void บิล, สต็อกใกล้หมด…) + พิมพ์ `/ยอด` `/สต็อก` `/ถาม` จากมือถือ |
+| LINE | แจ้งเตือนผ่าน LINE Official Account |
+| Google Drive / Sheets | ส่ง backup ขึ้น Drive + บันทึกยอดรายวันลง Sheet |
+| AI: Claude / ChatGPT / DeepSeek / Gemini | ถามยอดขายเป็นภาษาไทย, สรุปยอดปิดร้าน (อ่านข้อมูลอย่างเดียว, มีเพดานใช้งาน) |
+| AI ในเครื่อง: Ollama | เหมือนข้างบน ข้อมูลไม่ออกนอกร้าน |
 
 ---
 
-## ติดตั้ง (เครื่องสำหรับพัฒนา)
+## เริ่มใช้งาน (สำหรับนักพัฒนา)
 
-1. **ติดตั้ง XAMPP** แล้วเปิด XAMPP Control Panel → กด **Start** ที่ MySQL
-   (หรือใช้ MySQL 8.x ก็ได้ ต้องมี `mysqldump` สำหรับสำรองข้อมูล)
-2. **ติดตั้ง Python 3.11 ขึ้นไป** (ทดสอบแล้วกับ 3.15)
-3. สร้าง virtual env และติดตั้ง library
+1. ติดตั้ง [XAMPP](https://www.apachefriends.org) แล้ว **Start MySQL** (หรือ MySQL 8.x)
+2. ติดตั้ง Python 3.11 ขึ้นไป (ทดสอบกับ 3.15)
 
 ```powershell
-cd D:\coffee
+git clone https://github.com/TanchxnzDev/coffee.git
+cd coffee
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-```
-
-4. รันโปรแกรม
-
-```powershell
 .\.venv\Scripts\python.exe main.py
 ```
 
-เปิดครั้งแรกโปรแกรมจะ:
-- สร้าง `config.ini` (ค่าเริ่มต้นตรงกับ XAMPP: `127.0.0.1:3306`, ผู้ใช้ `root`, ไม่มีรหัสผ่าน)
-- สร้างฐานข้อมูล `coffee_pos` และตารางทั้งหมดจาก [app/schema.sql](app/schema.sql)
-- ใส่เมนูตัวอย่าง 10 รายการ และผู้ใช้ **admin / admin** → **เปลี่ยนรหัสผ่านทันที** ที่ ตั้งค่า → ผู้ใช้และสิทธิ์
+เปิดครั้งแรกโปรแกรมจะสร้าง `config.ini`, ฐานข้อมูล `coffee_pos`, เมนูตัวอย่าง และผู้ใช้ **admin / admin**
+→ **เปลี่ยนรหัสผ่านทันที** ที่ ตั้งค่า → ผู้ใช้และสิทธิ์
 
-ถ้าเชื่อมต่อฐานข้อมูลไม่ได้ จะมีหน้าต่างตั้งค่าฐานข้อมูลขึ้นมาให้แก้
-
-### config.ini
-
-ดูตัวอย่างที่ [config.example.ini](config.example.ini) — **ไม่มีรหัสผ่านฐานข้อมูลในไฟล์นี้**
-รหัสผ่านเก็บใน Windows Credential Manager (ผ่าน `keyring`) ตั้งได้จากหน้าตั้งค่าฐานข้อมูลในโปรแกรม
-
----
+ค่าเริ่มต้นตรงกับ XAMPP (`127.0.0.1:3306`, `root`, ไม่มีรหัสผ่าน) — ต่อไม่ได้จะมีหน้าต่างตั้งค่าฐานข้อมูลขึ้นมาเอง
+ตัวอย่างการตั้งค่าทั้งหมด: [config.example.ini](config.example.ini)
 
 ## ทดสอบ
 
@@ -104,115 +76,81 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-- test ใช้ฐานข้อมูลแยก `coffee_pos_test` (ลบแล้วสร้างใหม่ทุกครั้ง) ไม่แตะข้อมูลจริง
-- ถ้า MySQL ไม่ได้ใช้ root/ไม่มีรหัส ให้ตั้ง env `POS_TEST_USER`, `POS_TEST_PASSWORD`, `POS_TEST_HOST`, `POS_TEST_PORT`
+- 52 tests — ใช้ฐานข้อมูลแยก `coffee_pos_test` (ลบสร้างใหม่ทุกรอบ) ไม่แตะข้อมูลจริง
+- ปลั๊กอินทดสอบด้วยการจำลองการตอบกลับของแต่ละบริการ ไม่ใช้คีย์จริง
+- MySQL ไม่ใช่ root/ไม่มีรหัส → ตั้ง env `POS_TEST_USER`, `POS_TEST_PASSWORD`, `POS_TEST_HOST`, `POS_TEST_PORT`
+- Smoke test หน้าจอ (เปิดหน้าต่างจริง): `.\.venv\Scripts\python.exe tools\ui_smoke.py <โฟลเดอร์เก็บภาพ>`
 
-Smoke test หน้าจอ (เปิดทุกหน้า ลองขาย/พักบิล/backup แล้วเก็บภาพหน้าจอ):
-
-```powershell
-.\.venv\Scripts\python.exe tools\ui_smoke.py D:\temp\smoke
-```
-
----
-
-## แพ็คเป็น .exe
+## Build / ตัวติดตั้ง
 
 ```powershell
-.\.venv\Scripts\python.exe tools\make_assets.py
-.\.venv\Scripts\pyinstaller.exe build\coffee-pos.spec --noconfirm --distpath dist --workpath build\work
+powershell -ExecutionPolicy Bypass -File tools\build_release.ps1 -Notes "สิ่งที่เปลี่ยนในเวอร์ชันนี้"
 ```
 
-ได้โฟลเดอร์ `dist\coffee-pos\` (แบบ onedir ตามที่ตั้งใจ เพราะเปิดเร็วกว่า onefile)
-คัดลอก **ทั้งโฟลเดอร์** ไปเครื่องที่ร้าน แล้วเปิด `coffee-pos.exe`
+test → PyInstaller (onedir) → `coffee-pos.exe --selfcheck` → ตัวติดตั้ง Inno Setup (ถ้าติดตั้ง [Inno Setup 6](https://jrsoftware.org/isdl.php)) → `latest.json`
+ผลลัพธ์อยู่ที่ `dist\installer\` — ติดตั้งที่ `%LOCALAPPDATA%\Programs\CoffeePOS` (ไม่ต้องสิทธิ์ admin) อัปเดตทับแล้วข้อมูลร้านไม่หาย
 
-> ⚠️ build ใหม่ทุกครั้ง PyInstaller จะ **ลบโฟลเดอร์ `dist\coffee-pos` ทั้งหมด** รวมถึง `config.ini`, `backups\`, `images\`, `logs\` ที่อยู่ข้างใน
-> ห้าม build ทับโฟลเดอร์ที่ร้านใช้งานจริง — ให้ build ที่เครื่องพัฒนา แล้วคัดลอกเฉพาะ `coffee-pos.exe` กับ `_internal\` ไปทับที่ร้าน
+- `coffee-pos.exe --selfcheck` ตรวจว่าแพ็ค library ครบ (ผลที่ `logs\selfcheck.txt`) — ใช้ทุกครั้งก่อนส่งมอบ
+- **อัปเดตร้าน:** วางตัวติดตั้ง + `latest.json` ในโฟลเดอร์แชร์ แล้วตั้งที่ ตั้งค่า → ฐานข้อมูล → อัปเดตโปรแกรม
+  ทุกเครื่องจะถามให้อัปเดตตอนเปิด (สำรองข้อมูลให้ก่อนเสมอ)
+- build ด้วย PyInstaller ตรง ๆ: `.\.venv\Scripts\pyinstaller.exe build\coffee-pos.spec --noconfirm`
+  ⚠️ PyInstaller ลบโฟลเดอร์ปลายทางทั้งหมด — ห้าม build ทับโฟลเดอร์ที่ร้านใช้งานจริง
 
-### ทดสอบบนเครื่องที่ไม่มี Python (ต้องทำก่อนส่งมอบ)
+## เอกสาร
 
-ใช้ **Windows Sandbox** (Windows Pro/Enterprise) หรือเครื่องเปล่า:
-1. คัดลอก `dist\coffee-pos\` เข้าไป
-2. ให้ Sandbox ต่อ MySQL ของเครื่องหลักได้ (ตั้ง host เป็น IP เครื่องหลัก และอนุญาต user ให้ต่อจากเครื่องอื่น) หรือติดตั้ง XAMPP ใน Sandbox
-3. เปิด `coffee-pos.exe` → ลอง login, ขาย 1 บิล, สำรองข้อมูล, ทดสอบกู้คืน
-
-### ไฟล์ที่โปรแกรมสร้างข้าง .exe
-
-| ไฟล์/โฟลเดอร์ | คืออะไร |
+| ไฟล์ | สำหรับ |
 |---|---|
-| `config.ini` | การตั้งค่า |
-| `logs\coffee-pos.log` | log (หมุนทุกวัน เก็บ 30 วัน) — ลูกค้าแจ้งปัญหาให้ขอไฟล์นี้ |
-| `backups\*.sql` | ไฟล์สำรองข้อมูล (เก็บล่าสุด 30 ไฟล์) |
-| `images\products\` | รูปเมนู |
-| `receipts\` | ใบเสร็จ (.txt) |
-| `exports\` | ไฟล์ Excel ที่ export |
-
----
-
-## สำรองและกู้คืนข้อมูล
-
-- **อัตโนมัติ**: ตอนกด "ปิดร้าน / ออก" (วันละครั้ง) — เปิด/ปิดได้ที่ ตั้งค่า → สำรองข้อมูล
-- **ทดสอบกู้คืน**: เลือกไฟล์ → "ทดสอบกู้คืน" ระบบจะกู้คืนลงฐานข้อมูลชั่วคราว นับแถวทุกตาราง แล้วลบทิ้ง (ข้อมูลจริงไม่กระทบ) — **ควรทำอย่างน้อยเดือนละครั้ง**
-- **กู้คืนจริง**: เลือกไฟล์ → "กู้คืนข้อมูล" ระบบจะสำรองข้อมูลปัจจุบันไว้ก่อน 1 ชุด แล้วแทนที่ด้วยข้อมูลในไฟล์
-- ควรคัดลอกโฟลเดอร์ `backups` ไปไว้ที่อื่นด้วย (USB / Google Drive) เผื่อเครื่องเสีย
-
----
+| [STAFF_GUIDE.md](STAFF_GUIDE.md) | คู่มือพนักงาน 1 หน้า (คีย์ลัด, QR, ปิดร้าน) |
+| [docs/DELIVERY_CHECKLIST.md](docs/DELIVERY_CHECKLIST.md) | checklist ติดตั้ง/ส่งมอบที่ร้าน |
+| [docs/MULTI_STATION.md](docs/MULTI_STATION.md) | ใช้หลายเครื่องต่อฐานข้อมูลเดียว (ตั้ง user DB, firewall) |
+| [docs/PLUGINS.md](docs/PLUGINS.md) | สถาปัตยกรรมปลั๊กอิน + วิธีเพิ่มปลั๊กอินใหม่ |
+| [CUSTOMIZATION_NOTES.md](CUSTOMIZATION_NOTES.md) | อะไรคือ core อะไรเฉพาะร้านกาแฟ อะไรเผื่อไว้ |
+| [HOMEWORK_WEAKNESSES.md](HOMEWORK_WEAKNESSES.md) | ข้อเสียของเดสก์ท็อปแอป + สถานะการแก้ |
+| [CHANGELOG.md](CHANGELOG.md) | ประวัติเวอร์ชัน |
+| `PLAN*.md` | แผนพัฒนาแต่ละเฟส (บันทึกการตัดสินใจ) |
 
 ## โครงสร้างโปรเจกต์
 
 ```
-main.py                 จุดเริ่ม: log → config → DB → login → หน้าหลัก, backup ตอนปิด
+main.py                   จุดเริ่ม: log → config → DB/migration → ตรวจเวอร์ชัน → ปลั๊กอิน → login
 app/
-  constants.py          path, สี, font, ข้อความ error ภาษาไทย (แก้หน้าตาที่นี่)
-  config.py             config.ini + keyring
-  database.py           connection pool, reconnect/retry, transaction, สร้างตาราง
-  schema.sql            โครงสร้างตารางทั้งหมด
-  errors.py             แปลง error เป็นข้อความภาษาไทย
-  migrations.py         อัปเกรดตารางเดิมของร้าน (เพิ่มคอลัมน์ ฯลฯ)
-  models/               category, product, order, payment, stock, stock_count, report, user, setting, seed
-  services/             cart, barcode, sound, promptpay (QR), display_bus (จอลูกค้า), events (ศูนย์กลาง event)
-  plugins/              manager, outbox (คิวรอส่ง), commands (คำสั่งแชต), ai_tools, formatters
+  constants.py            path, สี, font, ข้อความภาษาไทย, APP_VERSION
+  config.py               config.ini + Windows Credential Manager
+  database.py             connection pool, reconnect, transaction
+  migrations.py           อัปเกรดฐานข้อมูลเดิม (schema v1 → v3)
+  schema.sql              โครงสร้างตารางทั้งหมด
+  station.py              เครื่อง/จุดขาย + ตรวจเวอร์ชันโปรแกรม vs ฐานข้อมูล
+  models/                 category, product, order, payment, stock, stock_count, report, user, setting, seed
+  services/               cart, barcode, sound, promptpay, display_bus, events
+  plugins/                manager, outbox, commands, ai_tools, formatters
     channels/ ai/ storage/   Telegram, LINE / Claude, OpenAI-compat, Gemini / Google Drive
-  ui/                   login, main_window, order/product/stock/stock_count/report/settings/plugin screen, customer_display
-    widgets/            product_card, cart_table, keypad, option_dialog, payment_dialog
-  utils/                formatting, receipt, backup, excel_io, images, logger, monitors
-assets/                 icon.ico, sounds/*.wav (สร้างด้วย tools/make_assets.py)
-build/coffee-pos.spec   PyInstaller (onedir)
-tests/                  pytest (ใช้ DB coffee_pos_test)
-tools/                  make_assets.py, ui_smoke.py
+  ui/                     main_window + หน้าจอทุกหน้า, customer_display, lock_screen
+    widgets/              product_card, cart_table, keypad, option_dialog, payment_dialog
+  utils/                  formatting, receipt, backup, excel_io, images, logger, monitors, updates
+assets/                   icon, เสียง (สร้างด้วย tools/make_assets.py)
+build/                    coffee-pos.spec (PyInstaller), installer.iss (Inno Setup)
+tests/                    pytest
+tools/                    make_assets.py, ui_smoke.py, build_release.ps1
 ```
 
-หลักการ: UI เรียก `models` เท่านั้น (ไม่มี SQL ใน UI) • `models` ไม่ import tkinter • เงินใช้ `Decimal` ทุกที่
+**หลักการ:** UI เรียก `models` เท่านั้น (ไม่มี SQL ใน UI) · `models` ไม่ import tkinter · เงินใช้ `Decimal` ทุกที่ ·
+ตัวหลักประกาศ event ส่วนปลั๊กอินเลือกฟังเอง · งานที่ต้องต่อเน็ตทำผ่านคิวเบื้องหลัง ไม่ทำให้หน้าขายสะดุด
 
-### หมายเหตุการออกแบบ
+## สถานะ
 
-- ชื่อคอลัมน์หลบ reserved word ของ MySQL: `orders.change_amount`, `settings.setting_key`
-- `order_items` เก็บชื่อเมนูและต้นทุน ณ วันที่ขาย → แก้ราคา/ต้นทุนทีหลัง รายงานย้อนหลังไม่เพี้ยน
-- เมนูที่มีประวัติขายแล้วจะ "ปิดขาย" แทนการลบ
-- บันทึกบิล + ตัดสต็อก อยู่ใน transaction เดียว, void บิลคืนสต็อกตามที่ตัดไปจริง
-- การกระทำสำคัญ (void, ปรับสต็อก, ยืนยันตรวจนับ, กู้คืน, login) บันทึกใน `audit_log`
-- ฐานข้อมูลอัปเกรดอัตโนมัติตอนเปิดโปรแกรม ([app/migrations.py](app/migrations.py), เวอร์ชันเก็บใน `settings.schema_version`) — อัปเดตโปรแกรมที่ร้านแล้วข้อมูลเดิมไม่หาย
-- ยิงบาร์โค้ด = เพิ่มทันทีด้วยตัวเลือกเริ่มต้น (ขนาดที่ไม่บวกราคา + หวานปกติ) เพื่อความเร็ว
-
-### เตรียมไว้สำหรับอนาคต
-
-- **หลายสาขา**: มีคอลัมน์ `branch_id` ใน `orders`, `stock_movements` แล้ว
-- **Mobile ผ่าน Wi-Fi**: logic อยู่ใน `models`/`services` ทั้งหมด → ครอบด้วย REST API (เช่น FastAPI) ได้โดยไม่แก้ UI
-- **จอลูกค้าบนแท็บเล็ต**: เพิ่ม subscriber ให้ `services/display_bus.py` ส่ง event ผ่าน WebSocket ได้เลย
-- **AI สรุปยอดขาย**: `models/report.py` คืนค่าเป็น dict/list ล้วน ส่งต่อให้ AI ได้ตรง ๆ
-
----
+ใช้งานได้ครบตาม MVP + Phase 2–3 และทดสอบอัตโนมัติแล้ว **แต่ยังไม่ได้ใช้จริงในร้าน** สิ่งที่ยังต้องทำก่อนขาย
+(ทดสอบบนเครื่องสะอาด, ปืนบาร์โค้ด/เครื่องพิมพ์จริง, ร้านนำร่อง) อยู่ใน [HOMEWORK_WEAKNESSES.md](HOMEWORK_WEAKNESSES.md)
 
 ## แก้ปัญหาเบื้องต้น
 
 | อาการ | ทางแก้ |
 |---|---|
-| "เชื่อมต่อฐานข้อมูลไม่ได้" | เปิด XAMPP → Start MySQL แล้วกด "บันทึกและเชื่อมต่อ" |
-| แถบล่างขึ้น "ขาดการเชื่อมต่อ" | ระบบลองเชื่อมต่อใหม่ทุก 5 วินาทีเอง ตรวจ XAMPP/ไฟ — บิลที่ยังไม่ชำระยังอยู่ในตะกร้า |
+| "เชื่อมต่อฐานข้อมูลไม่ได้" | เปิด XAMPP → Start MySQL → "บันทึกและเชื่อมต่อ" |
+| แถบล่าง "ขาดการเชื่อมต่อ" | ระบบลองใหม่ทุก 5 วินาที ตะกร้ายังอยู่ — ตรวจ XAMPP / ไฟ / LAN |
+| "ต้องอัปเดตโปรแกรม" ตอนเปิด | ฐานข้อมูลถูกอัปเกรดโดยเครื่องที่ใหม่กว่า → อัปเดตเครื่องนี้ |
 | "ไม่พบโปรแกรม mysqldump" | ตั้งค่า → สำรองข้อมูล → เลือก `C:\xampp\mysql\bin\mysqldump.exe` |
 | พิมพ์ใบเสร็จไม่ออก | ตั้งเครื่องพิมพ์ใบเสร็จเป็น Default printer ของ Windows |
-| config.ini เสีย | โปรแกรมจะเก็บไฟล์เดิมเป็น `config.ini.broken-...` แล้วใช้ค่าเริ่มต้นให้เอง |
-| ลืมรหัส admin | ให้ admin อีกคนตั้งรหัสใหม่ให้ หรือแจ้งผู้ดูแลระบบ |
-| จอลูกค้าขึ้นบนจอเดียวกับพนักงาน | กด Win+P เลือก "ขยาย" แล้วตั้งค่า → จอลูกค้า → ค้นหาจอใหม่ → เลือกจอ → บันทึก |
-| ปลั๊กอินขึ้น 🔴 มีปัญหา | ดูแท็บ "ประวัติการส่ง" (มีสาเหตุภาษาไทย) แก้แล้วกด "ส่งรายการที่เลือกใหม่" |
-| Google Drive หลุดทุก 7 วัน | Google Cloud → OAuth consent screen → Publish app (In production) แล้วเข้าสู่ระบบใหม่ |
-| สแกน QR แล้วยอด/ชื่อไม่ตรง | ตรวจเลขพร้อมเพย์ที่ ตั้งค่า → ข้อมูลร้าน แล้วกด "ทดสอบ QR 1 บาท" |
+| ปลั๊กอินขึ้น 🔴 | แท็บ "ประวัติการส่ง" บอกสาเหตุเป็นภาษาไทย → แก้แล้วกด "ส่งใหม่" |
+| Google Drive หลุดทุก 7 วัน | Google Cloud → OAuth consent screen → Publish app (In production) |
+| config.ini เสีย | โปรแกรมเก็บไฟล์เดิมเป็น `config.ini.broken-…` แล้วใช้ค่าเริ่มต้นให้เอง |
+| ส่ง log ให้ผู้พัฒนา | ไฟล์ `logs\coffee-pos.log` ข้าง `coffee-pos.exe` |

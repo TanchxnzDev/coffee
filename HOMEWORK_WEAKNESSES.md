@@ -1,17 +1,17 @@
 # การบ้าน: ข้อเสียของเดสก์ท็อปแอป & แนวทางแก้
 
-> สถานะเทียบกับโค้ดจริง ณ 19 ธ.ค. 2569 — ✅ ทำแล้ว · 🟡 ทำบางส่วน · ⬜ ยังไม่ทำ · 👤 คนต้องทำเอง (โค้ดช่วยไม่ได้)
+> สถานะเทียบกับโค้ดจริง ณ 19 ธ.ค. 2569 (อัปเดตหลังเวอร์ชัน 1.1.0) — ✅ ทำแล้ว · 🟡 ทำบางส่วน · ⬜ ยังไม่ทำ · 👤 คนต้องทำเอง (โค้ดช่วยไม่ได้)
 
 ## 1. อัปเดตต้องทำทุกเครื่อง (Deployment Pain)
 
 | แนวทาง | สถานะ |
 |---|---|
 | Schema migration อัตโนมัติ (`settings.schema_version` + `app/migrations.py`) | ✅ |
-| Backup ก่อนกู้คืน | ✅ (ก่อนอัปเดตยังไม่ทำ — ⬜) |
-| Version check ตอนเปิดแอป ("มีเวอร์ชันใหม่ v1.2.0") | ⬜ |
-| Auto-update ผ่านโฟลเดอร์แชร์ในร้าน + Rollback 1 เวอร์ชัน | ⬜ |
-| Changelog + force update | ⬜ |
-| Rolling update ทีละเครื่อง | ⬜ (ได้มาเองเมื่อมี auto-update + migration รันซ้ำได้) |
+| Backup ก่อนกู้คืน และก่อนอัปเดต | ✅ |
+| Version check ตอนเปิดแอป ("มีเวอร์ชันใหม่ v1.2.0") | ✅ `app/station.py`, `app/utils/updates.py` |
+| Auto-update ผ่านโฟลเดอร์แชร์ในร้าน + Rollback 1 เวอร์ชัน | ✅ แบบพื้นฐาน (ถาม → backup → เปิดตัวติดตั้ง; ย้อนกลับ = รันตัวติดตั้งเวอร์ชันเก่า) |
+| Changelog + force update | ✅ `CHANGELOG.md`, `latest.json` force |
+| Rolling update ทีละเครื่อง | ✅ เครื่องเก่าถูกบล็อกเมื่อ schema ใหม่กว่า / เตือนเมื่อแค่เวอร์ชันใหม่กว่า |
 
 **ข้อควรระวัง:** ถ้าหลายเครื่องใช้ DB เดียว เครื่องที่อัปเดตก่อนจะ migrate schema → เครื่องเวอร์ชันเก่าต้องเช็กเวอร์ชันแล้วเตือนให้อัปเดต ไม่ใช่ทำงานต่อกับ schema ใหม่
 
@@ -22,7 +22,7 @@
 | ต่อ MySQL เครื่องกลางผ่าน LAN (ตั้ง host ในหน้าตั้งค่า DB) | 🟡 ต่อได้แล้ว แต่ยังไม่ได้ทดสอบหลายเครื่องพร้อมกัน |
 | เลขบิลไม่ชนกันเมื่อหลายเครื่อง (ล็อกแถวตอนออกเลข) | ✅ |
 | `branch_id` ใน orders / stock_movements / stock_counts | ✅ (ยังไม่มี UI) |
-| ตาราง `stations` + `device_id` ใน orders / audit_log | ⬜ |
+| ตาราง `stations` + `station_id` ใน orders / audit_log | ✅ (schema v3) |
 | Sync ข้ามสาขา | ⬜ (ยังไม่ควรทำจนมีลูกค้าหลายสาขาจริง) |
 | Remote access (RustDesk) | 👤 |
 
@@ -46,7 +46,7 @@
 | รหัสผ่าน DB + คีย์ปลั๊กอินใน Windows Credential Manager | ✅ |
 | พนักงานไม่เห็นรายงาน/ตั้งค่า/ปลั๊กอิน | ✅ (ตรวจสิทธิ์ตอนเปิดหน้า) |
 | Log rotation (เก็บ 30 วัน) | ✅ |
-| Auto-lock หลังไม่ใช้งาน N นาที | ⬜ |
+| Auto-lock หลังไม่ใช้งาน N นาที | ✅ ค่าเริ่ม 15 นาที + Ctrl+L |
 | Code signing .exe | 👤 ต้องซื้อ certificate (มีค่าใช้จ่ายรายปี) |
 
 ## 5. Hardware
@@ -70,7 +70,7 @@ Line OA, SLA, สัญญา, ราคา support รายปี — งา�
 |---|---|
 | config ชื่อร้าน/VAT/สกุลเงิน/ใบเสร็จ/จอลูกค้า | ✅ |
 | ปลั๊กอิน (BYOK) | ✅ |
-| `CUSTOMIZATION_NOTES.md` แยก core vs เฉพาะร้านกาแฟ | ⬜ |
+| `CUSTOMIZATION_NOTES.md` แยก core vs เฉพาะร้านกาแฟ | ✅ |
 | Preset JSON (หมวด/ตัวเลือกตั้งต้น) | ⬜ ตอนนี้ฝังใน `models/seed.py` |
 | Feature flag / `custom/<ร้าน>/` / template ใบเสร็จ | ⬜ รอมีร้านที่ 2 |
 
@@ -96,8 +96,8 @@ Line OA, SLA, สัญญา, ราคา support รายปี — งา�
 |---|---|
 | `coffee-pos.exe --selfcheck` | ✅ |
 | Windows Sandbox | 👤 **Windows 11 Home ไม่มี Sandbox** — ใช้เครื่อง/VM อื่น (เช่น VirtualBox) แทน |
-| Installer (Inno Setup) | ⬜ |
-| Checklist ส่งมอบ | ⬜ |
+| Installer (Inno Setup) | ✅ สคริปต์ `build/installer.iss` + `tools/build_release.ps1` (ต้องติดตั้ง Inno Setup 6 เพื่อ compile) |
+| Checklist ส่งมอบ | ✅ `docs/DELIVERY_CHECKLIST.md` |
 | Test matrix | ⚠️ **ตัด Windows 7 ออก** — Python 3.15 รองรับ Windows 10 ขึ้นไปเท่านั้น (ถ้าต้องรองรับ Win 7 ต้องเปลี่ยนเทคโนโลยี ไม่ใช่แค่ทดสอบ) |
 | VC++ Redistributable | ✅ แพ็คมากับ .exe แล้ว (vcruntime140) |
 
@@ -107,13 +107,13 @@ Line OA, SLA, สัญญา, ราคา support รายปี — งา�
 
 | # | งาน | ใครทำ |
 |---|---|---|
-| 1 | `git init` + commit แรก | โค้ด |
-| 2 | Auto-lock (ล็อกจอหลังไม่ใช้งาน) | โค้ด |
-| 3 | `stations` + `device_id` (เผื่อไว้ ยังไม่ทำ UI) | โค้ด |
-| 4 | Version check + เตือนเมื่อ DB ใหม่กว่าโปรแกรม | โค้ด |
-| 5 | Installer (Inno Setup) + checklist ส่งมอบ | โค้ด + 👤 ทดสอบ |
-| 6 | `CUSTOMIZATION_NOTES.md` | โค้ด |
-| 7 | คู่มือตั้ง DB user สำหรับหลายเครื่อง (เลิกใช้ root ไม่มีรหัส) | โค้ด/เอกสาร |
+| 1 | ✅ `git init` + push ขึ้น GitHub | โค้ด |
+| 2 | ✅ Auto-lock (ล็อกจอหลังไม่ใช้งาน) | โค้ด |
+| 3 | ✅ `stations` + `device_id` | โค้ด |
+| 4 | ✅ Version check + บล็อกเมื่อ DB ใหม่กว่าโปรแกรม + อัปเดตผ่านโฟลเดอร์แชร์ | โค้ด |
+| 5 | ✅ Installer script + checklist — 👤 ติดตั้ง Inno Setup แล้ว build + ทดสอบ | โค้ด + 👤 |
+| 6 | ✅ `CUSTOMIZATION_NOTES.md` | โค้ด |
+| 7 | ✅ `docs/MULTI_STATION.md` | เอกสาร |
 | 8 | ทดสอบบนเครื่อง/VM สะอาด | 👤 |
 | 9 | ทดสอบปืนบาร์โค้ด + เครื่องพิมพ์จริง | 👤 |
 | 10 | Line OA + SLA + สัญญา | 👤 |
