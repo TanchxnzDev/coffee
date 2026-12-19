@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING, Any
 
 import ttkbootstrap as tb
 
+from app import timeutil
 from app import constants as C
 from app.errors import ValidationError
 from app.models import stock_count as sc_model
@@ -354,12 +355,12 @@ class StockCountScreen(BaseScreen):
             ("value", "มูลค่าส่วนต่าง", 125, "e")], height=14)
         tf.pack(fill="both", expand=True)
         self.mv_tree.tag_configure("minus", foreground=C.COLOR_ERROR)
-        self.mv_start = self.mv_end = date.today()
+        self.mv_start = self.mv_end = timeutil.business_today()
         self.mv_rows: list[dict[str, Any]] = []
         return f
 
     def _mv_period_changed(self) -> None:
-        today = date.today()
+        today = timeutil.business_today()
         p = self.mv_period.get()
         if p == "custom":
             self.mv_custom.pack(side="left")

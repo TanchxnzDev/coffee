@@ -142,3 +142,60 @@ def test_cart_autosave_roundtrip_and_corruption(tmp_path: Path):
 
     (tmp_path / "open_cart.json").write_text("{ไม่ใช่ json", encoding="utf-8")
     assert cart_store.load(tmp_path) is None and (tmp_path / "open_cart.bad").exists()
+
+
+# ------------------------------------------------------------------ 1.2.0: เวลา DB + วันทำการ
+def test_business_date_logic():
+    from datetime import datetime, time
+
+    from app import timeutil
+
+    assert timeutil.business_date_of(datetime(2026, 12, 20, 1, 30), time(4, 0)).day == 19
+    assert timeutil.business_date_of(datetime(2026, 12, 20, 4, 0), time(4, 0)).day == 20
+    assert timeutil.business_date_of(datetime(2026, 12, 20, 0, 0), time(0, 0)).day == 20
+    with pytest.raises(ValueError):
+        timeutil.parse_hhmm("25:00")
+
+
+def test_order_uses_db_time_and_business_date(db):
+    from datetime import timedelta
+
+    from app import timeutil
+    from app.models import report
+
+    p = product.find_by_barcode("8850000000011")
+    now = timeutil.db_now()
+    # ตั้งเวลาตัดยอดให้ "หลัง" เวลาปัจจุบัน → บิลตอนนี้ต้องนับเป็นของเมื่อวาน (วันทำการ)
+    cutoff = (now + timedelta(minutes=30)).strftime("%H:%M") if now.hour < 23 else "23:59"
+    timeutil.set_business_day_start(cutoff)
+    try:
+        cart = Cart()
+        cart.add(CartItem(p.id, p.name, p.price, p.cost))
+        oid, no = order.save_order(cart, None, "completed", make_payment("cash", cart.total))
+        row = db.query_one("SELECT business_date, completed_at FROM orders WHERE id=%s", (oid,))
+        expected = timeutil.business_date_of(row["completed_at"])
+        assert row["business_date"] == expected
+        if expected != row["completed_at"].date():
+            assert no.startswith(expected.strftime("%y%m%d"))
+            assert report.summary(expected, expected)["bills"] == 1
+            assert report.summary(row["completed_at"].date(), row["completed_at"].date())["bills"] == 0
+        # เปลี่ยนเวลาตัดยอดทีหลัง → บิลเก่าไม่ย้ายวัน
+        timeutil.set_business_day_start("00:00")
+        assert db.scalar("SELECT business_date FROM orders WHERE id=%s", (oid,)) == expected
+    finally:
+        timeutil.set_business_day_start("00:00")
+
+
+def test_migration_v4_backfills_business_date(db):
+    p = product.find_by_barcode("8850000000011")
+    cart = Cart()
+    cart.add(CartItem(p.id, p.name, p.price, p.cost))
+    oid, _ = order.save_order(cart, None, "completed", make_payment("cash", cart.total))
+    db.execute("ALTER TABLE orders DROP KEY ix_orders_business_date")
+    db.execute("ALTER TABLE orders DROP COLUMN business_date")
+    db.execute("ALTER TABLE users DROP COLUMN must_change_password")
+    setting.set("schema_version", "3")
+    db.init_schema()
+    assert setting.get("schema_version") == str(migrations.LATEST)
+    row = db.query_one("SELECT business_date, completed_at FROM orders WHERE id=%s", (oid,))
+    assert row["business_date"] == row["completed_at"].date()

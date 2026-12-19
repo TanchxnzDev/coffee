@@ -1,6 +1,6 @@
 """รายงานยอดขาย (คืนค่าเป็น dict/list ล้วน — นำไปแสดงผล, export Excel หรือส่งให้ AI สรุปต่อได้)
 
-นับเฉพาะบิล status='completed' ตามเวลาที่ชำระ (completed_at)
+นับเฉพาะบิล status='completed' ตามวันทำการ (orders.business_date — ตั้งเวลาตัดยอดได้)
 กำไร = ยอดขายสุทธิ - ต้นทุน ณ วันที่ขาย (unit_cost ที่ snapshot ไว้ใน order_items)
 """
 from __future__ import annotations
@@ -14,6 +14,7 @@ from app.utils.formatting import D
 
 
 def _range(start: date, end: date) -> tuple[date, date]:
+    """ช่วงวันทำการ [start, end] ใช้กับ business_date >= s AND business_date < e"""
     return start, end + timedelta(days=1)
 
 
@@ -23,13 +24,13 @@ def summary(start: date, end: date) -> dict[str, Any]:
     o = db.query_one(
         "SELECT COUNT(*) AS bills, COALESCE(SUM(total),0) AS gross, COALESCE(SUM(discount),0) AS discount,"
         " COALESCE(SUM(grand_total),0) AS revenue FROM orders"
-        " WHERE status='completed' AND completed_at >= %s AND completed_at < %s", (s, e)) or {}
+        " WHERE status='completed' AND business_date >= %s AND business_date < %s", (s, e)) or {}
     c = db.query_one(
         "SELECT COALESCE(SUM(i.unit_cost * i.quantity),0) AS cost, COALESCE(SUM(i.quantity),0) AS items"
         " FROM order_items i JOIN orders o ON o.id = i.order_id"
-        " WHERE o.status='completed' AND o.completed_at >= %s AND o.completed_at < %s", (s, e)) or {}
+        " WHERE o.status='completed' AND o.business_date >= %s AND o.business_date < %s", (s, e)) or {}
     voided = db.scalar(
-        "SELECT COUNT(*) FROM orders WHERE status='voided' AND completed_at >= %s AND completed_at < %s", (s, e))
+        "SELECT COUNT(*) FROM orders WHERE status='voided' AND business_date >= %s AND business_date < %s", (s, e))
     revenue, cost = D(o.get("revenue")), D(c.get("cost"))
     bills = int(o.get("bills") or 0)
     return {
@@ -45,13 +46,13 @@ def summary(start: date, end: date) -> dict[str, Any]:
 def daily(start: date, end: date) -> list[dict[str, Any]]:
     s, e = _range(start, end)
     revenue = {r["day"]: r for r in get_db().query(
-        "SELECT DATE(completed_at) AS day, COUNT(*) AS bills, SUM(grand_total) AS revenue FROM orders"
-        " WHERE status='completed' AND completed_at >= %s AND completed_at < %s GROUP BY DATE(completed_at)", (s, e))}
+        "SELECT business_date AS day, COUNT(*) AS bills, SUM(grand_total) AS revenue FROM orders"
+        " WHERE status='completed' AND business_date >= %s AND business_date < %s GROUP BY business_date", (s, e))}
     cost = {r["day"]: r["cost"] for r in get_db().query(
-        "SELECT DATE(o.completed_at) AS day, SUM(i.unit_cost * i.quantity) AS cost"
+        "SELECT o.business_date AS day, SUM(i.unit_cost * i.quantity) AS cost"
         " FROM order_items i JOIN orders o ON o.id = i.order_id"
-        " WHERE o.status='completed' AND o.completed_at >= %s AND o.completed_at < %s"
-        " GROUP BY DATE(o.completed_at)", (s, e))}
+        " WHERE o.status='completed' AND o.business_date >= %s AND o.business_date < %s"
+        " GROUP BY o.business_date", (s, e))}
     out: list[dict[str, Any]] = []
     d = start
     while d <= end:
@@ -70,7 +71,7 @@ def top_products(start: date, end: date, limit: int = 10) -> list[dict[str, Any]
         "SELECT p.id, p.name, SUM(i.quantity) AS qty, SUM(i.subtotal) AS revenue,"
         " SUM(i.subtotal - i.unit_cost * i.quantity) AS profit"
         " FROM order_items i JOIN orders o ON o.id = i.order_id JOIN products p ON p.id = i.product_id"
-        " WHERE o.status='completed' AND o.completed_at >= %s AND o.completed_at < %s"
+        " WHERE o.status='completed' AND o.business_date >= %s AND o.business_date < %s"
         " GROUP BY p.id, p.name ORDER BY qty DESC, revenue DESC LIMIT %s", (s, e, limit))
     return [{"rank": n + 1, "name": r["name"], "qty": int(r["qty"]), "revenue": D(r["revenue"]),
              "profit": D(r["profit"])} for n, r in enumerate(rows)]
@@ -80,6 +81,6 @@ def by_payment(start: date, end: date) -> list[dict[str, Any]]:
     s, e = _range(start, end)
     rows = get_db().query(
         "SELECT payment_method, COUNT(*) AS bills, SUM(grand_total) AS revenue FROM orders"
-        " WHERE status='completed' AND completed_at >= %s AND completed_at < %s"
+        " WHERE status='completed' AND business_date >= %s AND business_date < %s"
         " GROUP BY payment_method ORDER BY revenue DESC", (s, e))
     return [{"method": r["payment_method"], "bills": int(r["bills"]), "revenue": D(r["revenue"])} for r in rows]

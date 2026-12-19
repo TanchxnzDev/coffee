@@ -13,7 +13,7 @@ from typing import Any
 
 from app.database import get_db
 from app.errors import NotFoundError, ValidationError
-from app import station
+from app import station, timeutil
 from app.models import setting
 from app.models.payment import Payment
 from app.models.stock import apply_movement
@@ -90,9 +90,11 @@ def save_order(cart: Cart, user_id: int | None, status: str, payment: Payment | 
     total = cart.total
     discount = payment.discount if payment else Decimal("0.00")
     grand = D(total - discount)
-    now = datetime.now()
 
     with get_db().transaction() as cur:
+        cur.execute("SELECT NOW() AS now")          # เวลาแหล่งเดียว = เวลาฐานข้อมูล (หลายเครื่องไม่เพี้ยน)
+        now = cur.fetchone()["now"]
+        biz = timeutil.business_date_of(now)        # วันทำการ (ร้านเปิดเลยเที่ยงคืน)
         if cart.held_order_id:
             cur.execute("SELECT id, order_no, status FROM orders WHERE id = %s FOR UPDATE", (cart.held_order_id,))
             row = cur.fetchone()
@@ -102,19 +104,19 @@ def save_order(cart: Cart, user_id: int | None, status: str, payment: Payment | 
             cur.execute("DELETE FROM order_items WHERE order_id = %s", (order_id,))
             cur.execute(
                 "UPDATE orders SET user_id=%s, total=%s, discount=%s, grand_total=%s, payment_method=%s,"
-                " received=%s, change_amount=%s, status=%s, note=%s, completed_at=%s WHERE id=%s",
+                " received=%s, change_amount=%s, status=%s, note=%s, completed_at=%s, business_date=%s WHERE id=%s",
                 (user_id, total, discount, grand, payment.method if payment else None,
                  payment.received if payment else 0, payment.change if payment else 0, status, note or None,
-                 now if status == "completed" else None, order_id))
+                 now if status == "completed" else None, biz if status == "completed" else None, order_id))
         else:
-            order_no = _next_order_no(cur, now.date())
+            order_no = _next_order_no(cur, biz)      # เลขบิลนับตามวันทำการ
             cur.execute(
                 "INSERT INTO orders (order_no, station_id, user_id, total, discount, grand_total, payment_method,"
-                " received, change_amount, status, note, created_at, completed_at)"
-                " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                " received, change_amount, status, note, created_at, completed_at, business_date)"
+                " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                 (order_no, station.current_id(), user_id, total, discount, grand, payment.method if payment else None,
                  payment.received if payment else 0, payment.change if payment else 0, status, note or None,
-                 now, now if status == "completed" else None))
+                 now, now if status == "completed" else None, biz if status == "completed" else None))
             order_id = cur.lastrowid
 
         for item in cart.items:
@@ -223,9 +225,10 @@ def get_order(order_id: int) -> Order:
 
 
 def list_orders(start: date, end: date, status: str | None = None) -> list[Order]:
-    """บิลในช่วงวันที่ [start, end] (รวมวัน end)"""
+    """บิลในช่วงวันทำการ [start, end] (รวมวัน end; บิลพักใช้วันที่สร้าง)"""
     sql = ("SELECT o.*, u.username FROM orders o LEFT JOIN users u ON u.id = o.user_id"
-           " WHERE o.created_at >= %s AND o.created_at < %s")
+           " WHERE COALESCE(o.business_date, DATE(o.created_at)) >= %s"
+           " AND COALESCE(o.business_date, DATE(o.created_at)) < %s")
     params: list[Any] = [start, end + timedelta(days=1)]
     if status:
         sql += " AND o.status = %s"

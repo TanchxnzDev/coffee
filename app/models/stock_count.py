@@ -24,6 +24,7 @@ from app.models.product import Product
 from app.models.product import list_products
 from app.models.stock import apply_movement
 from app.services.events import hub
+from app import timeutil
 from app.utils.formatting import D
 
 FREQ_DAYS = {"daily": 1, "weekly": 7, "monthly": 30}
@@ -258,7 +259,7 @@ MOVE_TYPES = ("receive", "sell", "use", "void", "adjust", "count")
 
 def movement_summary(start: date, end: date) -> list[dict[str, Any]]:
     """ต่อสินค้า: ยกมา → รับเข้า/ขาย/เบิก/คืนจากยกเลิก/ปรับยอด/ตรวจนับ → คงเหลือ ในช่วง [start, end]"""
-    s, e = start, end + timedelta(days=1)
+    s, e = timeutil.business_range(start, end)   # ช่วงตามวันทำการ (เวลาตัดยอดเดียวกับรายงานขาย)
     db = get_db()
     in_range: dict[int, dict[str, Decimal]] = {}
     for r in db.query("SELECT product_id, type, SUM(quantity) AS q FROM stock_movements"

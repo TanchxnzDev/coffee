@@ -142,8 +142,9 @@ class Outbox:
             msg = exc.message if isinstance(exc, PluginError) else f"{type(exc).__name__}: {exc}"
             attempts = job.attempts + 1
             status = "dead" if attempts >= MAX_ATTEMPTS else "failed"
-            db.execute("UPDATE plugin_outbox SET status=%s, attempts=%s, next_try_at=%s, last_error=%s WHERE id=%s",
-                       (status, attempts, datetime.now() + backoff(attempts), msg[:500], job.id))
+            db.execute("UPDATE plugin_outbox SET status=%s, attempts=%s,"
+                       " next_try_at = NOW() + INTERVAL %s MINUTE, last_error=%s WHERE id=%s",
+                       (status, attempts, int(backoff(attempts).total_seconds() // 60), msg[:500], job.id))
             log.info("outbox job %s failed (%s/%s): %s", job.id, attempts, MAX_ATTEMPTS, msg)
             return
         db.execute("UPDATE plugin_outbox SET status='sent', attempts=attempts+1, sent_at=NOW(), last_error=NULL"
@@ -188,5 +189,5 @@ class Outbox:
         self._wake.set()
 
     def purge_old(self, days: int = 60) -> None:
-        get_db().execute("DELETE FROM plugin_outbox WHERE status='sent' AND sent_at < %s",
-                         (datetime.now() - timedelta(days=days),))
+        get_db().execute("DELETE FROM plugin_outbox WHERE status='sent' AND sent_at < NOW() - INTERVAL %s DAY",
+                         (int(days),))

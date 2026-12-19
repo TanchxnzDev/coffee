@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
+from app import timeutil
 from app import constants as C
 
 _DATE = {"type": "string", "description": "วันที่รูปแบบ YYYY-MM-DD (ปี ค.ศ.)"}
@@ -55,7 +56,7 @@ def _d(text: Any, default: date) -> date:
 
 
 def _range(args: dict[str, Any], max_days: int = 400) -> tuple[date, date]:
-    today = date.today()
+    today = timeutil.business_today()
     s, e = _d(args.get("start"), today), _d(args.get("end"), today)
     if s > e:
         s, e = e, s

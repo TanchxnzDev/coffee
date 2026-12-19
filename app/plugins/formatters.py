@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
+from app import timeutil
 from app import constants as C
 from app.utils.formatting import money, qty, thai_date
 
@@ -17,7 +18,7 @@ def day_summary(day: date | None = None) -> dict[str, Any]:
     """สรุปยอดประจำวัน (เก็บเป็น snapshot ใน payload ของ day.closed)"""
     from app.models import product, report, stock_count
 
-    d = day or date.today()
+    d = day or timeutil.business_today()
     s = report.summary(d, d)
     return {
         "date": d.isoformat(),
@@ -112,7 +113,7 @@ def stock_text() -> str:
 
 
 def period_from_arg(arg: str) -> tuple[date, date, str]:
-    today = date.today()
+    today = timeutil.business_today()
     a = arg.strip().lower()
     if a in ("7", "7วัน", "week", "สัปดาห์"):
         return today - timedelta(days=6), today, "ยอด 7 วันล่าสุด"

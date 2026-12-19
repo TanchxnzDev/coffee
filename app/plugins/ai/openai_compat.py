@@ -10,6 +10,7 @@ import logging
 from datetime import date, timedelta
 from typing import Any
 
+from app import timeutil
 from app.plugins import ai_tools
 from app.plugins.ai.base import MAX_TOOL_ROUNDS, AIPlugin, ChatResult, common_fields
 from app.plugins.base import PermanentPluginError, PluginError, SettingField
@@ -125,7 +126,7 @@ class _OpenAICompatPlugin(AIPlugin):
 
     def _chat_without_tools(self, system: str, question: str, total_in: int, total_out: int) -> ChatResult:
         """โมเดลไม่รองรับเครื่องมือ: ดึงข้อมูลที่น่าจะใช้ใส่ไว้ใน prompt ให้เลย"""
-        today = date.today()
+        today = timeutil.business_today()
         context = {
             "วันนี้": ai_tools.run_tool("get_sales_summary", {"start": str(today), "end": str(today)}),
             "เมื่อวาน": ai_tools.run_tool("get_sales_summary", {"start": str(today - timedelta(days=1)),

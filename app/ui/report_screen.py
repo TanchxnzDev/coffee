@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 import ttkbootstrap as tb
 
+from app import timeutil
 from app import constants as C
 from app.models import order as order_model
 from app.models import report as report_model
@@ -29,8 +30,8 @@ class ReportScreen(BaseScreen):
 
     def __init__(self, master: tk.Misc, app: "MainWindow") -> None:
         super().__init__(master, app)
-        self.start = date.today()
-        self.end = date.today()
+        self.start = timeutil.business_today()
+        self.end = timeutil.business_today()
         self.data: dict[str, Any] = {}
 
         bar = tb.Frame(self.content)
@@ -51,6 +52,8 @@ class ReportScreen(BaseScreen):
         tb.Label(self.custom, text="(ปี ค.ศ. เช่น 2026-12-01)", font=FONTS.small,
                  foreground=C.COLOR_MUTED).pack(side="left")
         tb.Button(bar, text="⬆ Export Excel", bootstyle="success-outline", command=self.export).pack(side="right")
+        self.btn_cutoff = tb.Button(bar, text="", bootstyle="dark-outline", command=self.set_cutoff)
+        self.btn_cutoff.pack(side="right", padx=(0, C.PAD_S))
         tb.Button(bar, text="⟳", bootstyle="dark-outline", command=self.load).pack(side="right", padx=C.PAD_S)
 
         self.range_label = tb.Label(self.content, text="", font=FONTS.body, foreground=C.COLOR_MUTED)
@@ -99,10 +102,35 @@ class ReportScreen(BaseScreen):
 
     # ------------------------------------------------------------
     def on_show(self) -> None:
+        self._render_cutoff()
+        self.period_changed()
+
+    def _render_cutoff(self) -> None:
+        start = timeutil.business_day_start(refresh=True)
+        self.btn_cutoff.configure(text=f"🕓 ตัดยอดวัน {start:%H:%M}")
+
+    def set_cutoff(self) -> None:
+        current = timeutil.business_day_start(refresh=True)
+        text = ask_text(self, "เวลาตัดยอดวัน (วันทำการ)",
+                        "ร้านเปิดเลยเที่ยงคืน? ตั้งเวลาตัดยอด เช่น 04:00\n"
+                        "= บิลหลังเที่ยงคืนถึงตี 4 นับเป็นยอดของวันก่อนหน้า  (00:00 = ตามปฏิทิน)\n"
+                        "มีผลกับบิลใหม่เท่านั้น บิลที่ชำระไปแล้วยังอยู่วันเดิม", current.strftime("%H:%M"))
+        if not text:
+            return
+        try:
+            new = timeutil.set_business_day_start(text)
+        except ValueError as exc:
+            show_error(self, str(exc))
+            return
+        from app.models import setting
+        setting.audit(self.app.user.id, "setting_changed", {"entity": "business_day_start",
+                                                            "old": current.strftime("%H:%M"),
+                                                            "new": new.strftime("%H:%M")})
+        self._render_cutoff()
         self.period_changed()
 
     def period_changed(self) -> None:
-        today = date.today()
+        today = timeutil.business_today()
         p = self.period.get()
         if p == "custom":
             self.custom.pack(side="left")

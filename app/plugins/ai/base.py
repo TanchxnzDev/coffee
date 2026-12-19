@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import Any
 
+from app import timeutil
 from app.plugins import ai_tools
 from app.plugins.base import ActionResult, PermanentPluginError, Plugin, PluginError, SettingField
 
@@ -62,7 +63,7 @@ class AIPlugin(Plugin):
 
     def system_prompt(self) -> str:
         shop = self.manager.cfg.shop
-        today = date.today()
+        today = timeutil.business_today()
         return (
             f"คุณคือผู้ช่วยวิเคราะห์ข้อมูลของร้าน \"{shop.name}\" (ร้านกาแฟ) ใช้ระบบ POS ของร้าน\n"
             f"วันนี้คือ {today.isoformat()} (ปี ค.ศ.) สกุลเงิน {shop.currency} (บาท)\n"
