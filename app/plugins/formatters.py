@@ -68,8 +68,9 @@ def format_event(event: str, p: dict[str, Any], shop: str) -> str:
         return (f"🧾 บิล {p['order_no']}  {_m(p['grand_total'])}  "
                 f"({C.PAYMENT_METHODS.get(p.get('method') or '', '-')}) โดย {p.get('username') or '-'}")
     if event == "order.voided":
+        back = f"\n⏪ ยกเลิกย้อนหลัง — บิลของวันที่ {p.get('business_date')}" if p.get("backdated") else ""
         return (f"⚠️ ยกเลิกบิล {p['order_no']}\nยอด {_m(p['grand_total'])}\n"
-                f"เหตุผล: {p.get('reason') or '-'}\nโดย: {p.get('username') or '-'}")
+                f"เหตุผล: {p.get('reason') or '-'}\nโดย: {p.get('username') or '-'}{back}")
     if event == "stock.low":
         return "📦 สินค้าใกล้หมด\n" + "\n".join(
             f"• {i['name']} เหลือ {qty(i['qty'])} (ขั้นต่ำ {qty(i['min'])})" for i in p["items"])

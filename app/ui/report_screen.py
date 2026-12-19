@@ -261,14 +261,27 @@ class ReportScreen(BaseScreen):
         if o.status != "completed":
             show_warning(self, "ยกเลิกได้เฉพาะบิลที่ชำระแล้ว")
             return
-        if not ask_yes_no(self, f"ยกเลิกบิล {o.order_no} ยอด {money(o.grand_total)}?\n"
-                                "ยอดขายจะถูกหักออก และคืนสต็อกให้อัตโนมัติ", yes="ยกเลิกบิล", no="ไม่",
-                          danger=True):
+        bill_day = o.business_date or (o.completed_at.date() if o.completed_at else None)
+        backdated = bool(bill_day and bill_day < timeutil.business_today())
+        if backdated:
+            # นโยบายชั่วคราว: void ย้อนวันต้องรู้ผลกระทบและพิมพ์ยืนยัน (รอนักบัญชีกำหนดรูปแบบรายงาน)
+            if not ask_yes_no(self, f"⚠️ บิล {o.order_no} เป็นยอดของวันที่ {thai_date(bill_day)} — ไม่ใช่วันนี้\n\n"
+                                    f"ถ้ายกเลิก ยอดขายของวันที่ {thai_date(bill_day)} จะลดลง {money(o.grand_total)} ย้อนหลัง\n"
+                                    "รายงาน/สรุปยอดที่ส่งไปแล้วของวันนั้นจะไม่ตรงกับในระบบ\n"
+                                    "และระบบจะบันทึกว่าเป็นการยกเลิกย้อนหลัง", "ยกเลิกบิลย้อนหลัง",
+                              yes="เข้าใจแล้ว ทำต่อ", no="ไม่ยกเลิก", danger=True):
+                return
+            if (ask_text(self, "ยืนยันยกเลิกบิลย้อนหลัง", "พิมพ์คำว่า  ยืนยัน  เพื่อยกเลิกบิลของวันก่อนหน้า") or "") \
+                    .strip() != "ยืนยัน":
+                return
+        elif not ask_yes_no(self, f"ยกเลิกบิล {o.order_no} ยอด {money(o.grand_total)}?\n"
+                                  "ยอดขายจะถูกหักออก และคืนสต็อกให้อัตโนมัติ", yes="ยกเลิกบิล", no="ไม่",
+                            danger=True):
             return
         reason = ask_text(self, "เหตุผลการยกเลิกบิล", "ระบุเหตุผล (เช่น คิดเงินผิด, ลูกค้าเปลี่ยนใจ)")
         if not reason:
             return
-        guard(self, order_model.void_order, oid, self.app.user.id, reason)
+        guard(self, order_model.void_order, oid, self.app.user.id, reason, backdated)
         self.load()
 
     # ------------------------------------------------------------ export

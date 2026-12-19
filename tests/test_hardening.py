@@ -312,3 +312,31 @@ def test_update_sha256_verified(tmp_path: Path):
     assert info.error == ""
     setup.write_bytes(b"tampered after check")                        # ไฟล์ถูกเปลี่ยนหลังตรวจ → ตรวจซ้ำก่อนรันต้องจับได้
     assert "ไม่ตรง" in updates.verify(info)
+
+
+# ------------------------------------------------------------------ 1.2.1: void ย้อนวัน
+def test_backdated_void_requires_confirmation_and_is_audited(db):
+    from app.models.order import BackdatedVoidError
+
+    p = product.find_by_barcode("8850000000011")
+
+    def sell() -> int:
+        cart = Cart()
+        cart.add(CartItem(p.id, p.name, p.price, p.cost))
+        return order.save_order(cart, None, "completed", make_payment("cash", cart.total))[0]
+
+    today_id = sell()
+    order.void_order(today_id, None, "คิดเงินผิด")                    # วันนี้ → void ได้ปกติ
+    old_id = sell()
+    db.execute("UPDATE orders SET business_date = business_date - INTERVAL 3 DAY,"
+               " completed_at = completed_at - INTERVAL 3 DAY WHERE id=%s", (old_id,))
+    old_day = db.scalar("SELECT business_date FROM orders WHERE id=%s", (old_id,))
+    with pytest.raises(BackdatedVoidError):
+        order.void_order(old_id, None, "ลูกค้าคืน")
+    assert db.scalar("SELECT status FROM orders WHERE id=%s", (old_id,)) == "completed"
+    order.void_order(old_id, None, "ลูกค้าคืน", allow_backdated=True)
+    rows = db.query("SELECT detail FROM audit_log WHERE action='void_order' ORDER BY id")
+    first, second = (json.loads(r["detail"]) for r in rows)
+    assert first["void_backdated"] is False
+    assert second["void_backdated"] is True and second["business_date"] == str(old_day)
+    assert second["voided_business_date"] > second["business_date"]

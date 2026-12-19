@@ -56,6 +56,7 @@ class Order:
     created_at: datetime
     completed_at: datetime | None
     void_reason: str = ""
+    business_date: date | None = None
     items: list[OrderItem] = field(default_factory=list)
 
     @classmethod
@@ -66,6 +67,7 @@ class Order:
             payment_method=r["payment_method"], received=D(r["received"]),
             change_amount=D(r["change_amount"]), status=r["status"], note=r["note"] or "",
             created_at=r["created_at"], completed_at=r["completed_at"], void_reason=r.get("void_reason") or "",
+            business_date=r.get("business_date"),
         )
 
 
@@ -184,17 +186,32 @@ def discard_held(order_id: int, user_id: int | None) -> None:
         raise ValidationError("บิลพักนี้ถูกปิดไปแล้ว")
 
 
-def void_order(order_id: int, user_id: int | None, reason: str) -> None:
-    """ยกเลิกบิลที่ชำระแล้ว + คืนสต็อกตามที่เคยตัดไปจริง"""
+class BackdatedVoidError(ValidationError):
+    """บิลเป็นของวันทำการก่อนหน้า — ต้องยืนยันชัดเจน (allow_backdated=True) เพราะยอดของวันนั้นจะเปลี่ยนย้อนหลัง"""
+
+
+def void_order(order_id: int, user_id: int | None, reason: str, allow_backdated: bool = False) -> None:
+    """ยกเลิกบิลที่ชำระแล้ว + คืนสต็อกตามที่เคยตัดไปจริง
+
+    นโยบายชั่วคราว (รอนักบัญชีกำหนดรูปแบบรายงาน): บิลของวันทำการปัจจุบัน void ได้ปกติ
+    บิลวันก่อนหน้า → ปฏิเสธ เว้นแต่ allow_backdated=True (หน้าจอให้พิมพ์ยืนยันก่อน) และ audit บันทึก void_backdated
+    """
     if not reason.strip():
         raise ValidationError("กรุณาระบุเหตุผลการยกเลิกบิล")
     with get_db().transaction() as cur:
-        cur.execute("SELECT id, order_no, status FROM orders WHERE id = %s FOR UPDATE", (order_id,))
+        cur.execute("SELECT id, order_no, status, business_date, DATE(completed_at) AS paid_date, NOW() AS now"
+                    " FROM orders WHERE id = %s FOR UPDATE", (order_id,))
         row = cur.fetchone()
         if not row:
             raise NotFoundError("ไม่พบบิล")
         if row["status"] != "completed":
             raise ValidationError("ยกเลิกได้เฉพาะบิลที่ชำระแล้ว")
+        bill_day = row["business_date"] or row["paid_date"]
+        today = timeutil.business_date_of(row["now"])
+        backdated = bool(bill_day and bill_day < today)
+        if backdated and not allow_backdated:
+            raise BackdatedVoidError(f"บิล {row['order_no']} เป็นยอดของวันที่ {bill_day:%d/%m/%Y} (ไม่ใช่วันนี้)\n"
+                                     "ยกเลิกแล้วยอดขายของวันนั้นจะเปลี่ยนย้อนหลัง — ต้องยืนยันก่อน")
         cur.execute("SELECT product_id, SUM(quantity) AS q FROM stock_movements"
                     " WHERE ref_order_id = %s AND type = 'sell' GROUP BY product_id", (order_id,))
         for m in cur.fetchall():
@@ -202,10 +219,12 @@ def void_order(order_id: int, user_id: int | None, reason: str) -> None:
                            user_id=user_id, ref_order_id=order_id)
         cur.execute("UPDATE orders SET status='voided', voided_at=NOW(), voided_by=%s, void_reason=%s WHERE id=%s",
                     (user_id, reason.strip(), order_id))
-    setting.audit(user_id, "void_order", {"order_id": order_id, "order_no": row["order_no"], "reason": reason})
+    setting.audit(user_id, "void_order", {"order_id": order_id, "order_no": row["order_no"], "reason": reason,
+                                          "business_date": str(bill_day), "voided_business_date": str(today),
+                                          "void_backdated": backdated})
     grand = get_db().scalar("SELECT grand_total FROM orders WHERE id=%s", (order_id,))
     hub.emit("order.voided", order_id=order_id, order_no=row["order_no"], grand_total=str(grand or 0),
-             reason=reason.strip(), user_id=user_id)
+             reason=reason.strip(), user_id=user_id, backdated=backdated, business_date=str(bill_day))
     hub.emit("stock.changed", product_ids=[])
 
 
