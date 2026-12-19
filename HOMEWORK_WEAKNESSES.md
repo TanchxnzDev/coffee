@@ -96,7 +96,7 @@ Line OA, SLA, สัญญา, ราคา support รายปี — งา�
 |---|---|
 | `coffee-pos.exe --selfcheck` | ✅ |
 | Windows Sandbox | 👤 **Windows 11 Home ไม่มี Sandbox** — ใช้เครื่อง/VM อื่น (เช่น VirtualBox) แทน |
-| Installer (Inno Setup) | ✅ สคริปต์ `build/installer.iss` + `tools/build_release.ps1` (ต้องติดตั้ง Inno Setup 6 เพื่อ compile) |
+| Installer (Inno Setup) | ✅ `CoffeePOS-Setup-1.1.0.exe` — ทดสอบติดตั้ง/ติดตั้งทับ/ถอนบนเครื่องพัฒนาแล้ว (ยังไม่ได้ทดสอบบนเครื่องสะอาด) |
 | Checklist ส่งมอบ | ✅ `docs/DELIVERY_CHECKLIST.md` |
 | Test matrix | ⚠️ **ตัด Windows 7 ออก** — Python 3.15 รองรับ Windows 10 ขึ้นไปเท่านั้น (ถ้าต้องรองรับ Win 7 ต้องเปลี่ยนเทคโนโลยี ไม่ใช่แค่ทดสอบ) |
 | VC++ Redistributable | ✅ แพ็คมากับ .exe แล้ว (vcruntime140) |
@@ -111,7 +111,7 @@ Line OA, SLA, สัญญา, ราคา support รายปี — งา�
 | 2 | ✅ Auto-lock (ล็อกจอหลังไม่ใช้งาน) | โค้ด |
 | 3 | ✅ `stations` + `device_id` | โค้ด |
 | 4 | ✅ Version check + บล็อกเมื่อ DB ใหม่กว่าโปรแกรม + อัปเดตผ่านโฟลเดอร์แชร์ | โค้ด |
-| 5 | ✅ Installer script + checklist — 👤 ติดตั้ง Inno Setup แล้ว build + ทดสอบ | โค้ด + 👤 |
+| 5 | ✅ ตัวติดตั้ง + checklist — 👤 ทดสอบบนเครื่องสะอาด | โค้ด + 👤 |
 | 6 | ✅ `CUSTOMIZATION_NOTES.md` | โค้ด |
 | 7 | ✅ `docs/MULTI_STATION.md` | เอกสาร |
 | 8 | ทดสอบบนเครื่อง/VM สะอาด | 👤 |

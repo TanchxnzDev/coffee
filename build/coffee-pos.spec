@@ -90,3 +90,10 @@ for _name in ("python3t.dll",):
         print(f"copied {_src}")
     else:
         print(f"WARNING: {_name} not found in {_candidates} — Google Drive plugin may not work in the exe")
+
+# hook ของ googleapiclient แพ็คไฟล์ discovery มาทุก API (หลายร้อยไฟล์) — เก็บไว้แค่ Drive + Sheets
+_docs_out = Path(DISTPATH) / "coffee-pos" / "_internal" / "googleapiclient" / "discovery_cache" / "documents"  # noqa: F821
+if _docs_out.is_dir():
+    _keep = {"drive.v3.json", "sheets.v4.json"}
+    _removed = [f.unlink() for f in _docs_out.glob("*.json") if f.name not in _keep]
+    print(f"trimmed {len(_removed)} unused Google discovery documents")

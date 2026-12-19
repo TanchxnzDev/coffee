@@ -1,4 +1,4 @@
-; Coffee POS — Inno Setup script
+﻿; Coffee POS — Inno Setup script
 ; build ด้วย tools\build_release.ps1 (ส่ง AppVersion / SourceDir มาให้) หรือ:
 ;   ISCC.exe /DAppVersion=1.1.0 /DSourceDir=..\build\release\coffee-pos build\installer.iss
 ;
@@ -36,6 +36,13 @@ WizardStyle=modern
 CloseApplications=yes
 RestartApplications=no
 MinVersion=10.0
+; หน้าจอติดตั้งเป็นภาษาไทยเสมอ (ไม่ถามภาษา ไม่เดาจากภาษา Windows)
+ShowLanguageDialog=no
+LanguageDetectionMethod=none
+
+[Languages]
+Name: "thai"; MessagesFile: "compiler:Languages\Thai.isl"
+Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "สร้างไอคอนบนเดสก์ท็อป"; GroupDescription: "ไอคอน:"

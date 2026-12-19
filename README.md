@@ -51,6 +51,16 @@
 
 ---
 
+## ติดตั้งที่ร้าน (ไม่ต้องมี Python)
+
+1. ติดตั้ง [XAMPP](https://www.apachefriends.org) → Start MySQL (ตั้ง Autostart ไว้)
+2. ดับเบิลคลิก **`CoffeePOS-Setup-1.1.0.exe`** → ถัดไป → ติดตั้ง (หน้าจอภาษาไทย ไม่ต้องสิทธิ์ admin)
+3. เปิด Coffee POS จากไอคอนบนเดสก์ท็อป → เข้าสู่ระบบ admin / admin → เปลี่ยนรหัสทันที
+
+- ติดตั้งที่ `%LOCALAPPDATA%\Programs\CoffeePOS` • ถอนการติดตั้งได้ที่ Settings → Apps
+- ติดตั้งทับเวอร์ชันเดิมได้ ข้อมูลร้าน (config, backups, รูปเมนู, log) ไม่หาย • ถอนการติดตั้งก็ไม่ลบข้อมูลร้าน
+- รองรับ Windows 10/11 64-bit • ขั้นตอนเต็มดู [docs/DELIVERY_CHECKLIST.md](docs/DELIVERY_CHECKLIST.md)
+
 ## เริ่มใช้งาน (สำหรับนักพัฒนา)
 
 1. ติดตั้ง [XAMPP](https://www.apachefriends.org) แล้ว **Start MySQL** (หรือ MySQL 8.x)
@@ -87,7 +97,8 @@ python -m venv .venv
 powershell -ExecutionPolicy Bypass -File tools\build_release.ps1 -Notes "สิ่งที่เปลี่ยนในเวอร์ชันนี้"
 ```
 
-test → PyInstaller (onedir) → `coffee-pos.exe --selfcheck` → ตัวติดตั้ง Inno Setup (ถ้าติดตั้ง [Inno Setup 6](https://jrsoftware.org/isdl.php)) → `latest.json`
+test → PyInstaller (onedir) → `coffee-pos.exe --selfcheck` → ตัวติดตั้ง Inno Setup → `latest.json`
+(ต้องมี [Inno Setup 6](https://jrsoftware.org/isdl.php): `winget install JRSoftware.InnoSetup --scope user`)
 ผลลัพธ์อยู่ที่ `dist\installer\` — ติดตั้งที่ `%LOCALAPPDATA%\Programs\CoffeePOS` (ไม่ต้องสิทธิ์ admin) อัปเดตทับแล้วข้อมูลร้านไม่หาย
 
 - `coffee-pos.exe --selfcheck` ตรวจว่าแพ็ค library ครบ (ผลที่ `logs\selfcheck.txt`) — ใช้ทุกครั้งก่อนส่งมอบ
