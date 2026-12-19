@@ -27,8 +27,8 @@ from app.services.cart import Cart, CartItem, ChosenOption
 from app.services import cart_store
 from app.services.display_bus import bus
 from app.services.sound import player as sound
-from app.ui.common import (BaseScreen, ModalDialog, ScrollFrame, ask_yes_no, guard, make_tree, show_error,
-                           show_warning)
+from app.ui.common import (BaseScreen, ModalDialog, ScrollFrame, ask_yes_no, guard, make_tree, run_async,
+                           show_error, show_warning)
 from app.ui.theme import FONTS, big
 from app.ui.widgets.cart_table import CartTable
 from app.ui.widgets.option_dialog import ask_options
@@ -482,22 +482,39 @@ class OrderScreen(BaseScreen):
         self.app.set_message(f"✅ บันทึกบิล {order_no} แล้ว")
         if self.app.cfg.app.print_receipt:
             self._print_receipt(order_id, silent=True)
+        from app.models import shop_info
+
+        on_invoice = (lambda: self._tax_invoice(order_id)) if shop_info.vat_registered(self.app.cfg.shop) else None
         PaidDialog(self, order_no, payment.method, payment.grand_total, payment.change,
-                   lambda: self._print_receipt(order_id)).show()
+                   lambda: self._print_receipt(order_id), on_invoice).show()
         self._reset()
 
     def _print_receipt(self, order_id: int, silent: bool = False) -> None:
-        try:
+        """พิมพ์ในพื้นหลัง — เครื่องพิมพ์ช้า/ออฟไลน์ไม่ทำให้หน้าขายค้าง"""
+        cfg = self.app.cfg
+
+        def work() -> str:
             order = order_model.get_order(order_id)
-            text = receipt.build_receipt(order, self.app.cfg.shop, self.app.cfg.app.receipt_width)
-            path = receipt.save_receipt(order, text)
-            receipt.print_file(path)
-        except Exception as exc:
-            log.warning("receipt failed", exc_info=True)
-            if not silent:
-                show_error(self, exc)
-            else:
+            receipt.print_order(order, cfg)
+            return order.order_no
+
+        def failed(exc: BaseException) -> None:
+            if not self.winfo_exists():
+                return
+            if silent:
                 self.app.set_message("⚠️ พิมพ์ใบเสร็จไม่สำเร็จ (ดูที่หน้ารายงาน → พิมพ์ซ้ำ)")
+            else:
+                show_error(self, exc)
+
+        run_async(work, lambda no: self.winfo_exists() and self.app.set_message(f"🖨 ส่งพิมพ์บิล {no} แล้ว"),
+                  failed)
+
+    def _tax_invoice(self, order_id: int) -> None:
+        from app.ui.widgets.tax_invoice_dialog import issue_flow
+
+        inv = issue_flow(self, order_id, self.app.cfg, self.app.user.id)
+        if inv:
+            self.app.set_message(f"🧾 ออกใบกำกับภาษี {inv.invoice_no} แล้ว")
 
     def hold(self) -> None:
         if self.cart.is_empty():
@@ -551,7 +568,7 @@ class PaidDialog(ModalDialog):
     """แสดงเงินทอนตัวใหญ่หลังชำระเงิน"""
 
     def __init__(self, parent: tk.Misc, order_no: str, method: str, grand: Any, change: Any,
-                 on_print: Any) -> None:
+                 on_print: Any, on_invoice: Any = None) -> None:
         super().__init__(parent, "ชำระเงินสำเร็จ", padding=C.PAD_L)
         tb.Label(self.body, text="✅ ชำระเงินสำเร็จ", font=FONTS.title, bootstyle="success").pack()
         tb.Label(self.body, text=f"บิล {order_no} • {C.PAYMENT_METHODS[method]} • {money(grand)}",
@@ -565,6 +582,13 @@ class PaidDialog(ModalDialog):
         b.pack(side="right")
         tb.Button(bar, text="🖨 พิมพ์ใบเสร็จ (P)", bootstyle="info-outline", command=on_print).pack(
             side="right", padx=C.PAD_S)
+        if on_invoice:
+            def invoice() -> None:
+                self.ok()
+                on_invoice()
+            tb.Button(bar, text="🧾 ใบกำกับภาษีเต็มรูป (T)", bootstyle="dark-outline", command=invoice).pack(
+                side="right")
+            self.bind("<t>", lambda e: invoice())
         self.bind("<Return>", lambda e: self.ok())
         self.bind("<KP_Enter>", lambda e: self.ok())
         self.bind("<p>", lambda e: on_print())

@@ -334,13 +334,22 @@ def selfcheck() -> int:
     for mod in ("ttkbootstrap", "mysql.connector", "keyring", "openpyxl", "PIL", "qrcode", "httpx", "anthropic",
                 "openai", "google.genai", "googleapiclient.discovery", "google_auth_oauthlib.flow",
                 "app.plugins.channels.telegram", "app.plugins.channels.line", "app.plugins.storage.google_drive",
-                "app.plugins.ai.claude", "app.plugins.ai.openai_compat", "app.plugins.ai.gemini"):
+                "app.plugins.ai.claude", "app.plugins.ai.openai_compat", "app.plugins.ai.gemini",
+                "app.utils.winprint", "app.utils.tax_invoice_pdf", "app.ui.widgets.tax_invoice_dialog",
+                "app.ui.widgets.receipt_view"):
         try:
             importlib.import_module(mod)
             lines.append(f"OK   {mod}")
         except Exception as exc:  # noqa: BLE001
             ok = False
             lines.append(f"FAIL {mod}: {type(exc).__name__}: {exc}")
+    try:
+        from app.utils import tax_invoice_pdf, winprint
+
+        lines.append(f"{'OK  ' if tax_invoice_pdf.find_edge() else 'WARN'} Microsoft Edge (PDF ใบกำกับภาษี)")
+        lines.append(f"INFO default printer: {winprint.default_printer() or '(ไม่มี)'}")
+    except Exception as exc:  # noqa: BLE001
+        lines.append(f"WARN printer/edge check: {exc}")
     try:
         from googleapiclient.discovery import build_from_document  # noqa: F401
         import googleapiclient.discovery_cache as dc

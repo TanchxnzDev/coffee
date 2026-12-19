@@ -14,7 +14,7 @@ from app import timeutil
 from app import constants as C
 from app.models import order as order_model
 from app.models import report as report_model
-from app.models import setting
+from app.models import setting, tax_invoice
 from app.ui.common import (BaseScreen, ModalDialog, ask_text, ask_yes_no, fill_tree, guard, make_tree,
                            run_async, show_error, show_success, show_warning, try_run)
 from app.ui.theme import FONTS
@@ -97,9 +97,26 @@ class ReportScreen(BaseScreen):
         tb.Button(bb, text="🔎 ดูรายละเอียด", bootstyle="info-outline", command=self.view_bill).pack(side="left")
         tb.Button(bb, text="🖨 พิมพ์ใบเสร็จซ้ำ", bootstyle="dark-outline", command=self.reprint).pack(
             side="left", padx=C.PAD_S)
+        tb.Button(bb, text="🧾 ออกใบกำกับภาษี", bootstyle="dark-outline", command=self.issue_invoice).pack(
+            side="left")
         tb.Button(bb, text="✖ ยกเลิกบิล (Void)", bootstyle="danger-outline", command=self.void).pack(side="right")
         self.bill_tree.bind("<Double-1>", lambda e: self.view_bill())
         nb.add(bills, text="🧾 รายการบิล")
+
+        invs = tb.Frame(nb)
+        self.inv_tree, f = make_tree(invs, [("no", "เลขที่", 130, "w"), ("date", "วันที่", 110, "w"),
+                                            ("bill", "บิล", 120, "w"), ("buyer", "ผู้ซื้อ", 260, "w"),
+                                            ("tax", "เลขภาษีผู้ซื้อ", 130, "w"), ("vat", "VAT", 90, "e"),
+                                            ("total", "รวม", 100, "e"), ("status", "สถานะ", 90, "center")])
+        f.pack(fill="both", expand=True)
+        ib = tb.Frame(invs)
+        ib.pack(fill="x", pady=(C.PAD_S, 0))
+        tb.Button(ib, text="📄 เปิด PDF (สำเนา)", bootstyle="info-outline", command=self.open_invoice).pack(side="left")
+        tb.Button(ib, text="✖ ยกเลิกใบกำกับภาษี", bootstyle="danger-outline", command=self.cancel_invoice).pack(
+            side="right")
+        self.inv_tree.bind("<Double-1>", lambda e: self.open_invoice())
+        self.invoices: dict[str, Any] = {}
+        nb.add(invs, text="📑 ใบกำกับภาษี")
 
         self.audit_tree, f = make_tree(nb, [("time", "เวลา", 150, "w"), ("user", "ผู้ใช้", 100, "w"),
                                             ("station", "เครื่อง", 110, "w"), ("action", "การกระทำ", 170, "w"),
@@ -175,7 +192,7 @@ class ReportScreen(BaseScreen):
         def work() -> dict[str, Any]:
             return {"summary": report_model.summary(s, e), "daily": report_model.daily(s, e),
                     "top": report_model.top_products(s, e), "payment": report_model.by_payment(s, e),
-                    "orders": order_model.list_orders(s, e),
+                    "orders": order_model.list_orders(s, e), "invoices": tax_invoice.list_invoices(s, e),
                     "audit": setting.recent_audit(*timeutil.business_range(s, e))}
 
         def done(data: dict[str, Any]) -> None:
@@ -208,6 +225,12 @@ class ReportScreen(BaseScreen):
                                                 o.username, C.PAYMENT_METHODS.get(o.payment_method or "", "-"),
                                                 money(o.grand_total, False), C.ORDER_STATUS[o.status]),
                                     ("voided",) if o.status == "voided" else ()) for o in d["orders"]])
+        self.invoices = {str(i.id): i for i in d.get("invoices", [])}
+        fill_tree(self.inv_tree, [(str(i.id), (i.invoice_no, thai_date(i.invoice_date), i.order_no, i.buyer.name,
+                                               i.buyer.tax_id or "-", money(i.vat_amount, False),
+                                               money(i.grand_total, False),
+                                               "ใช้งาน" if i.status == "issued" else "ยกเลิก"),
+                                   ("voided",) if i.status == "cancelled" else ()) for i in d.get("invoices", [])])
         fill_tree(self.audit_tree, [(str(a["id"]), (thai_datetime(a["created_at"]), a.get("username") or "-",
                                                     a.get("station_name") or "-",
                                                     C.AUDIT_ACTIONS.get(a["action"], a["action"]),
@@ -228,10 +251,12 @@ class ReportScreen(BaseScreen):
             return
         o = guard(self, order_model.get_order, oid)
         if o:
-            text = receipt.build_receipt(o, self.app.cfg.shop, max(40, self.app.cfg.app.receipt_width))
-            if o.status == "voided" and o.void_reason:
-                text += f"\nเหตุผลที่ยกเลิก: {o.void_reason}\n"
-            ReceiptPreview(self, text).show()
+            from app.ui.widgets.receipt_view import ReceiptPreview
+
+            extra = f"เหตุผลที่ยกเลิก: {o.void_reason}" if o.status == "voided" and o.void_reason else ""
+            on_print = (lambda: self._print(o)) if o.status == "completed" else None
+            ReceiptPreview(self, receipt.blocks_for(o, self.app.cfg, reprint=True),
+                           receipt.paper_mm(self.app.cfg.app), f"บิล {o.order_no}", extra, on_print).show()
 
     def reprint(self) -> None:
         oid = self._selected_bill()
@@ -243,13 +268,57 @@ class ReportScreen(BaseScreen):
         if o.status != "completed":
             show_warning(self, "พิมพ์ใบเสร็จได้เฉพาะบิลที่ชำระแล้ว")
             return
+        self._print(o)
 
-        def do() -> None:
-            text = receipt.build_receipt(o, self.app.cfg.shop, self.app.cfg.app.receipt_width)
-            receipt.print_file(receipt.save_receipt(o, text))
+    def _print(self, o: Any) -> None:
+        cfg = self.app.cfg
+        run_async(lambda: receipt.print_order(o, cfg, reprint=True),
+                  lambda _: self.winfo_exists() and self.app.set_message(f"🖨 ส่งพิมพ์บิล {o.order_no} แล้ว (สำเนา)"),
+                  lambda exc: show_error(self, exc))
 
-        if try_run(self, do):
-            self.app.set_message(f"🖨 ส่งพิมพ์บิล {o.order_no} แล้ว")
+    # ------------------------------------------------------------ tax invoices
+    def issue_invoice(self) -> None:
+        oid = self._selected_bill()
+        if oid is None:
+            return
+        from app.ui.widgets.tax_invoice_dialog import issue_flow
+
+        if issue_flow(self, oid, self.app.cfg, self.app.user.id):
+            self.load()
+
+    def _selected_invoice(self) -> Any:
+        sel = self.inv_tree.selection()
+        if not sel:
+            show_warning(self, "เลือกใบกำกับภาษีในแท็บ \"ใบกำกับภาษี\" ก่อน")
+            return None
+        return self.invoices.get(sel[0])
+
+    def open_invoice(self) -> None:
+        inv = self._selected_invoice()
+        if inv:
+            from app.ui.widgets.tax_invoice_dialog import open_pdf
+
+            open_pdf(self, inv, reprint=True)
+
+    def cancel_invoice(self) -> None:
+        inv = self._selected_invoice()
+        if inv is None:
+            return
+        if inv.status != "issued":
+            show_warning(self, "ใบกำกับภาษีนี้ถูกยกเลิกไปแล้ว")
+            return
+        if not ask_yes_no(self, f"ยกเลิกใบกำกับภาษี {inv.invoice_no}\n"
+                                f"ผู้ซื้อ {inv.buyer.name} ยอด {money(inv.grand_total)}?\n\n"
+                                "เลขที่นี้จะถูกยกเลิกถาวร (ไม่นำกลับมาใช้) — ถ้าข้อมูลผิด ออกใบใหม่จากบิลเดิมได้\n"
+                                "ควรเรียกต้นฉบับคืนจากลูกค้าแล้วเก็บไว้คู่กับสำเนา", yes="ยกเลิกใบกำกับ", no="ไม่",
+                          danger=True):
+            return
+        reason = ask_text(self, "เหตุผลการยกเลิกใบกำกับภาษี", "เช่น ชื่อ/เลขภาษีผู้ซื้อผิด, ลูกค้าคืนสินค้า")
+        if not reason:
+            return
+        if try_run(self, tax_invoice.cancel, inv.id, self.app.user.id, reason):
+            self.app.set_message(f"ยกเลิกใบกำกับภาษี {inv.invoice_no} แล้ว")
+            self.load()
 
     def void(self) -> None:
         oid = self._selected_bill()
@@ -345,14 +414,3 @@ def audit_summary(detail: Any) -> str:
     if not d.get("changes") and not parts:
         parts.append(", ".join(f"{k}={v}" for k, v in d.items())[:200])
     return " • ".join(parts)[:300]
-
-
-class ReceiptPreview(ModalDialog):
-    def __init__(self, parent: tk.Misc, text: str) -> None:
-        super().__init__(parent, "รายละเอียดบิล", padding=C.PAD_M)
-        box = tk.Text(self.body, width=46, height=min(32, text.count("\n") + 2), font=("Consolas", 11),
-                      relief="flat", padx=C.PAD_S, pady=C.PAD_S)
-        box.insert("1.0", text)
-        box.configure(state="disabled")
-        box.pack(fill="both", expand=True)
-        tb.Button(self.body, text="ปิด (Esc)", bootstyle="light", command=self.cancel).pack(pady=(C.PAD_S, 0))

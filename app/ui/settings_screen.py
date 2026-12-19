@@ -23,7 +23,7 @@ from app.ui.common import (BaseScreen, ModalDialog, ScrollFrame, ask_text, ask_y
                            run_async, show_error, show_success, show_warning, try_run)
 from app.ui.db_settings_dialog import DbSettingsDialog
 from app.ui.theme import FONTS
-from app.utils import backup
+from app.utils import backup, receipt
 from app.utils.formatting import set_currency, thai_datetime
 
 if TYPE_CHECKING:
@@ -82,30 +82,47 @@ class SettingsScreen(BaseScreen):
             "receipt_width": tk.StringVar(value=str(a.receipt_width)),
             "promptpay_id": tk.StringVar(value=s.promptpay_id),
             "promptpay_name": tk.StringVar(value=s.promptpay_name),
+            "legal_name": tk.StringVar(value=s.legal_name), "branch": tk.StringVar(value=s.branch),
+            "paper_mm": tk.StringVar(value=f"{receipt.paper_mm(a)} mm"), "pos_reg_no": tk.StringVar(value=a.pos_reg_no),
         }
         v = self.shop_vars
         _row(f, 0, "ชื่อร้าน", tb.Entry(f, textvariable=v["name"]))  # type: ignore[arg-type]
-        _row(f, 1, "ที่อยู่", tb.Entry(f, textvariable=v["address"]))  # type: ignore[arg-type]
-        _row(f, 2, "เบอร์โทร", tb.Entry(f, textvariable=v["phone"]))  # type: ignore[arg-type]
-        _row(f, 3, "เลขผู้เสียภาษี", tb.Entry(f, textvariable=v["tax_id"]))  # type: ignore[arg-type]
-        _row(f, 4, "สัญลักษณ์เงิน", tb.Entry(f, textvariable=v["currency"], width=6))  # type: ignore[arg-type]
+        _row(f, 1, "ชื่อผู้ประกอบการ", tb.Entry(f, textvariable=v["legal_name"]),  # type: ignore[arg-type]
+             "ตาม ภ.พ.20 เช่น บริษัท … จำกัด (ว่าง = ใช้ชื่อร้าน)")
+        _row(f, 2, "สำนักงานใหญ่/สาขา", tb.Combobox(f, textvariable=v["branch"],
+                                                   values=["สำนักงานใหญ่", "สาขาที่ 00001"]))
+        _row(f, 3, "ที่อยู่", tb.Entry(f, textvariable=v["address"]))  # type: ignore[arg-type]
+        _row(f, 4, "เบอร์โทร", tb.Entry(f, textvariable=v["phone"]))  # type: ignore[arg-type]
+        _row(f, 5, "เลขผู้เสียภาษี", tb.Entry(f, textvariable=v["tax_id"]),  # type: ignore[arg-type]
+             "13 หลัก + เปิด VAT = ออกใบกำกับภาษีได้")
+        _row(f, 6, "สัญลักษณ์เงิน", tb.Entry(f, textvariable=v["currency"], width=6))  # type: ignore[arg-type]
+        logo = tb.Frame(f)
+        self.logo_label = tb.Label(logo, text="")
+        self.logo_label.pack(side="left")
+        tb.Button(logo, text="เลือกรูป…", bootstyle="info-outline", command=self.pick_logo).pack(
+            side="left", padx=C.PAD_S)
+        tb.Button(logo, text="ลบ", bootstyle="light", command=lambda: self.pick_logo(clear=True)).pack(side="left")
+        _row(f, 13, "โลโก้", logo, "ใช้ทั้งใบเสร็จและใบกำกับภาษี (ทุกเครื่อง)")
+        _row(f, 14, "เลขเครื่อง POS", tb.Entry(f, textvariable=v["pos_reg_no"], width=22),  # type: ignore[arg-type]
+             "ที่สรรพากรอนุมัติ (ของเครื่องนี้) — พิมพ์ในใบกำกับภาษีอย่างย่อ")
+        self._render_logo()
         vat = tb.Frame(f)
         tb.Checkbutton(vat, text="ราคารวม VAT แล้ว (แสดงในใบเสร็จ)", variable=v["vat_enabled"],
                        bootstyle="round-toggle").pack(side="left")
         tb.Entry(vat, textvariable=v["vat_rate"], width=5).pack(side="left", padx=C.PAD_S)  # type: ignore[arg-type]
         tb.Label(vat, text="%").pack(side="left")
-        _row(f, 5, "ภาษีมูลค่าเพิ่ม", vat)
-        _row(f, 6, "ข้อความท้ายใบเสร็จ", tb.Entry(f, textvariable=v["receipt_footer"]))  # type: ignore[arg-type]
-        _row(f, 7, "ความกว้างใบเสร็จ", tb.Combobox(f, textvariable=v["receipt_width"], values=["32", "42", "48"],
-                                                   width=6), "32 = กระดาษ 58mm, 42-48 = 80mm")
-        _row(f, 8, "พิมพ์อัตโนมัติ", tb.Checkbutton(f, text="พิมพ์ใบเสร็จทุกครั้งหลังชำระเงิน",
+        _row(f, 7, "ภาษีมูลค่าเพิ่ม", vat)
+        _row(f, 8, "ข้อความท้ายใบเสร็จ", tb.Entry(f, textvariable=v["receipt_footer"]))  # type: ignore[arg-type]
+        _row(f, 9, "กระดาษใบเสร็จ", tb.Combobox(f, textvariable=v["paper_mm"], values=["80 mm", "58 mm"],
+                                                state="readonly", width=8), "เครื่องพิมพ์ใบเสร็จของเครื่องนี้")
+        _row(f, 10, "พิมพ์อัตโนมัติ", tb.Checkbutton(f, text="พิมพ์ใบเสร็จทุกครั้งหลังชำระเงิน",
                                                     variable=v["print_receipt"], bootstyle="round-toggle"))
         pp = tb.Frame(f)
         tb.Entry(pp, textvariable=v["promptpay_id"], width=18).pack(side="left")  # type: ignore[arg-type]
         tb.Button(pp, text="ทดสอบ QR 1 บาท", bootstyle="info-outline", command=self.test_qr).pack(
             side="left", padx=C.PAD_S)
-        _row(f, 9, "พร้อมเพย์", pp, "เบอร์มือถือ / เลขบัตร ปชช. / นิติบุคคล / e-Wallet")
-        _row(f, 10, "ชื่อบัญชีพร้อมเพย์", tb.Entry(f, textvariable=v["promptpay_name"]),  # type: ignore[arg-type]
+        _row(f, 11, "พร้อมเพย์", pp, "เบอร์มือถือ / เลขบัตร ปชช. / นิติบุคคล / e-Wallet")
+        _row(f, 12, "ชื่อบัญชีพร้อมเพย์", tb.Entry(f, textvariable=v["promptpay_name"]),  # type: ignore[arg-type]
              "แสดงให้ลูกค้าตรวจก่อนโอน")
         tb.Button(bottom, text="💾 บันทึก", bootstyle="success", command=self.save_shop).pack(side="left")
         return outer
@@ -129,36 +146,75 @@ class SettingsScreen(BaseScreen):
         tb.Button(dlg.body, text="ปิด (Esc)", bootstyle="light", command=dlg.cancel).pack()
         dlg.show()
 
+    def _render_logo(self) -> None:
+        from app.models import shop_info
+
+        img = None
+        try:
+            img = shop_info.logo_image()
+        except Exception:
+            log.warning("logo load failed", exc_info=True)
+        if img is None:
+            self.logo_label.configure(image="", text="(ยังไม่มี)")
+            return
+        img.thumbnail((120, 48))
+        self._logo_photo = ImageTk.PhotoImage(img)
+        self.logo_label.configure(image=self._logo_photo, text="")
+
+    def pick_logo(self, clear: bool = False) -> None:
+        from tkinter import filedialog
+
+        from app.models import shop_info
+
+        path = None
+        if not clear:
+            path = filedialog.askopenfilename(parent=self, title="เลือกรูปโลโก้",
+                                              filetypes=[("รูปภาพ", "*.png *.jpg *.jpeg *.bmp *.gif"), ("ทั้งหมด", "*.*")])
+            if not path:
+                return
+        if try_run(self, shop_info.set_logo, path):
+            setting.audit(None, "setting_changed", {"entity": "shop", "logo": "removed" if clear else "changed"})
+            self._render_logo()
+
     def save_shop(self) -> None:
         v = self.shop_vars
         try:
             if not str(v["name"].get()).strip():
                 raise ValidationError("กรุณาใส่ชื่อร้าน")
             vat_rate = float(str(v["vat_rate"].get()) or 0)
-            width = int(str(v["receipt_width"].get()))
-            if not 24 <= width <= 64:
-                raise ValidationError("ความกว้างใบเสร็จควรอยู่ระหว่าง 24-64")
+            paper = 58 if str(v["paper_mm"].get()).startswith("58") else 80
+            tax_digits = "".join(c for c in str(v["tax_id"].get()) if c.isdigit())
+            if tax_digits and len(tax_digits) != 13:
+                raise ValidationError("เลขประจำตัวผู้เสียภาษีต้องมี 13 หลัก")
             pid = str(v["promptpay_id"].get()).strip()
             if pid:
                 promptpay.normalize_id(pid)
         except ValueError:
-            show_error(self, "VAT และความกว้างใบเสร็จต้องเป็นตัวเลข")
+            show_error(self, "อัตรา VAT ต้องเป็นตัวเลข")
             return
         except ValidationError as exc:
             show_error(self, exc)
             return
         s, a = self.cfg.shop, self.cfg.app
-        audit_fields = ("name", "address", "phone", "tax_id", "currency", "vat_enabled", "vat_rate", "promptpay_id",
-                        "promptpay_name")
+        audit_fields = ("name", "legal_name", "branch", "address", "phone", "tax_id", "currency", "vat_enabled",
+                        "vat_rate", "promptpay_id", "promptpay_name")
         before = {k: getattr(s, k) for k in audit_fields}
         s.name, s.address = str(v["name"].get()).strip(), str(v["address"].get()).strip()
         s.phone, s.tax_id = str(v["phone"].get()).strip(), str(v["tax_id"].get()).strip()
         s.currency = str(v["currency"].get()).strip() or "฿"
         s.vat_enabled, s.vat_rate = bool(v["vat_enabled"].get()), vat_rate
         s.receipt_footer = str(v["receipt_footer"].get())
-        a.print_receipt, a.receipt_width = bool(v["print_receipt"].get()), width
+        a.print_receipt, a.paper_mm = bool(v["print_receipt"].get()), paper
+        a.receipt_width = 42 if paper == 80 else 32           # เผื่อเครื่องที่ยังเป็นเวอร์ชันเก่า
+        a.pos_reg_no = str(v["pos_reg_no"].get()).strip()
+        s.legal_name = str(v["legal_name"].get()).strip()
+        from app.models.tax_invoice import normalize_branch
+        s.branch = normalize_branch(str(v["branch"].get()))
+        v["branch"].set(s.branch)
         s.promptpay_id, s.promptpay_name = pid, str(v["promptpay_name"].get()).strip()
-        if try_run(self, self.cfg.save):
+        from app.models import shop_info
+
+        if try_run(self, self.cfg.save) and try_run(self, shop_info.save, s):   # DB = ทุกเครื่องใช้ข้อมูลเดียวกัน
             setting.audit_change("setting_changed", "shop", "shop", before, {k: getattr(s, k) for k in audit_fields})
             set_currency(s.currency)
             show_success(self, "บันทึกข้อมูลร้านแล้ว\n(ชื่อร้านบนแถบด้านบนจะเปลี่ยนเมื่อเข้าสู่ระบบใหม่)")

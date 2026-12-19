@@ -56,9 +56,14 @@ def test_receipt_layout(db):
     cart = Cart()
     cart.add(CartItem(p.id, p.name, p.price, p.cost, quantity=2))
     oid, _ = order.save_order(cart, None, "completed", make_payment("cash", cart.total, Decimal("10"), Decimal("200")))
-    text = receipt.build_receipt(order.get_order(oid), ShopConfig(name="ร้านทดสอบ"), 32)
-    assert "ยอดสุทธิ" in text and "฿120.00" in text and "เงินทอน" in text and "80.00" in text
-    assert all(display_width(line) <= 32 for line in text.splitlines())
+    from app.config import AppConfig
+
+    cfg = AppConfig()
+    cfg.shop = ShopConfig(name="ร้านทดสอบ")
+    blocks = receipt.blocks_for(order.get_order(oid), cfg)
+    text = " | ".join(f"{b.a} {b.b} {b.c}" for b in blocks)
+    assert "รวมทั้งสิ้น ฿120.00" in text and "เงินทอน ฿80.00" in text and "ส่วนลด: ฿10.00" in text
+    assert receipt.paper_mm(cfg.app) == 58 and (cfg.app.receipt_width, cfg.app.paper_mm) == (32, 0)
 
 
 def test_excel_roundtrip(db, tmp_path: Path):
