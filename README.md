@@ -33,7 +33,8 @@
 - รายงาน: ยอดขาย, กำไร (ใช้ต้นทุน ณ วันที่ขาย), Top 10, ช่องทางชำระ, รายการบิล, ความเคลื่อนไหวสต็อก
 
 **ความปลอดภัยและความทนทาน**
-- ผู้ใช้/สิทธิ์ (admin / พนักงาน), รหัสผ่าน PBKDF2, audit log, ล็อกจออัตโนมัติ
+- ผู้ใช้/สิทธิ์ (admin / พนักงาน), บังคับเปลี่ยนรหัสเริ่มต้น, รหัสผ่าน PBKDF2 600k, audit log (ค่าเก่า → ใหม่), ล็อกจออัตโนมัติ
+- ตะกร้าบันทึกอัตโนมัติกันไฟดับ, วันทำการ (ตั้งเวลาตัดยอดได้), เวลาบันทึกจากฐานข้อมูลแหล่งเดียว
 - รหัสผ่าน DB และคีย์ปลั๊กอินเก็บใน **Windows Credential Manager** (ไม่อยู่ในไฟล์)
 - DB หลุดแล้วต่อใหม่เอง, บันทึกบิล + ตัดสต็อกใน transaction เดียว
 - สำรองข้อมูลอัตโนมัติตอนปิดร้าน + **ทดสอบกู้คืนจริง** (กู้ลงฐานข้อมูลชั่วคราวแล้วนับแถว)
@@ -54,8 +55,8 @@
 ## ติดตั้งที่ร้าน (ไม่ต้องมี Python)
 
 1. ติดตั้ง [XAMPP](https://www.apachefriends.org) → Start MySQL (ตั้ง Autostart ไว้)
-2. ดับเบิลคลิก **`CoffeePOS-Setup-1.1.0.exe`** → ถัดไป → ติดตั้ง (หน้าจอภาษาไทย ไม่ต้องสิทธิ์ admin)
-3. เปิด Coffee POS จากไอคอนบนเดสก์ท็อป → เข้าสู่ระบบ admin / admin → เปลี่ยนรหัสทันที
+2. ดับเบิลคลิก **`CoffeePOS-Setup-1.2.0.exe`** → ถัดไป → ติดตั้ง (หน้าจอภาษาไทย ไม่ต้องสิทธิ์ admin)
+3. เปิด Coffee POS จากไอคอนบนเดสก์ท็อป → เข้าสู่ระบบ admin / admin → ระบบบังคับตั้งรหัสใหม่ทันที
 
 - ติดตั้งที่ `%LOCALAPPDATA%\Programs\CoffeePOS` • ถอนการติดตั้งได้ที่ Settings → Apps
 - ติดตั้งทับเวอร์ชันเดิมได้ ข้อมูลร้าน (config, backups, รูปเมนู, log) ไม่หาย • ถอนการติดตั้งก็ไม่ลบข้อมูลร้าน
@@ -75,7 +76,7 @@ python -m venv .venv
 ```
 
 เปิดครั้งแรกโปรแกรมจะสร้าง `config.ini`, ฐานข้อมูล `coffee_pos`, เมนูตัวอย่าง และผู้ใช้ **admin / admin**
-→ **เปลี่ยนรหัสผ่านทันที** ที่ ตั้งค่า → ผู้ใช้และสิทธิ์
+→ ระบบ **บังคับตั้งรหัสผ่านใหม่** ก่อนเข้าใช้งาน
 
 ค่าเริ่มต้นตรงกับ XAMPP (`127.0.0.1:3306`, `root`, ไม่มีรหัสผ่าน) — ต่อไม่ได้จะมีหน้าต่างตั้งค่าฐานข้อมูลขึ้นมาเอง
 ตัวอย่างการตั้งค่าทั้งหมด: [config.example.ini](config.example.ini)
@@ -86,10 +87,11 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-- 52 tests — ใช้ฐานข้อมูลแยก `coffee_pos_test` (ลบสร้างใหม่ทุกรอบ) ไม่แตะข้อมูลจริง
+- 64 tests — ใช้ฐานข้อมูลแยก `coffee_pos_test` (ลบสร้างใหม่ทุกรอบ) ไม่แตะข้อมูลจริง
 - ปลั๊กอินทดสอบด้วยการจำลองการตอบกลับของแต่ละบริการ ไม่ใช้คีย์จริง
 - MySQL ไม่ใช่ root/ไม่มีรหัส → ตั้ง env `POS_TEST_USER`, `POS_TEST_PASSWORD`, `POS_TEST_HOST`, `POS_TEST_PORT`
 - Smoke test หน้าจอ (เปิดหน้าต่างจริง): `.\.venv\Scripts\python.exe tools\ui_smoke.py <โฟลเดอร์เก็บภาพ>`
+- ตรวจ layout จอเล็ก (ไม่แสดงหน้าต่าง): `.\.venv\Scripts\python.exe tools\layout_check.py 697 1366`
 
 ## Build / ตัวติดตั้ง
 
@@ -128,7 +130,8 @@ app/
   constants.py            path, สี, font, ข้อความภาษาไทย, APP_VERSION
   config.py               config.ini + Windows Credential Manager
   database.py             connection pool, reconnect, transaction
-  migrations.py           อัปเกรดฐานข้อมูลเดิม (schema v1 → v3)
+  migrations.py           อัปเกรดฐานข้อมูลเดิม (schema v1 → v4)
+  timeutil.py             เวลาจากฐานข้อมูล + วันทำการ (business day)
   schema.sql              โครงสร้างตารางทั้งหมด
   station.py              เครื่อง/จุดขาย + ตรวจเวอร์ชันโปรแกรม vs ฐานข้อมูล
   models/                 category, product, order, payment, stock, stock_count, report, user, setting, seed
@@ -141,7 +144,7 @@ app/
 assets/                   icon, เสียง (สร้างด้วย tools/make_assets.py)
 build/                    coffee-pos.spec (PyInstaller), installer.iss (Inno Setup)
 tests/                    pytest
-tools/                    make_assets.py, ui_smoke.py, build_release.ps1
+tools/                    make_assets.py, ui_smoke.py, layout_check.py, build_release.ps1
 ```
 
 **หลักการ:** UI เรียก `models` เท่านั้น (ไม่มี SQL ใน UI) · `models` ไม่ import tkinter · เงินใช้ `Decimal` ทุกที่ ·
