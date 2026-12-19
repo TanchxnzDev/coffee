@@ -116,6 +116,12 @@ def find_by_barcode(barcode: str) -> Product | None:
         return None
     r = get_db().query_one(_SELECT + " WHERE p.barcode = %s", (code,))
     if not r:
+        # ปืนยิงตอนแป้นค้างภาษาไทย → ตัวอักษรเพี้ยน ลองแปลงกลับตามตำแหน่งแป้น
+        from app.services.barcode import from_thai_layout
+        alt = from_thai_layout(code)
+        if alt and alt != code:
+            r = get_db().query_one(_SELECT + " WHERE p.barcode = %s", (alt,))
+    if not r:
         return None
     p = Product.from_row(r)
     _attach_options([p])
