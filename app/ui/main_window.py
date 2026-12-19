@@ -242,7 +242,7 @@ class MainWindow(tb.Frame):
     def logout(self) -> None:
         order = self.screens.get("order")
         if order is not None and hasattr(order, "has_open_cart") and order.has_open_cart():  # type: ignore[attr-defined]
-            if not ask_yes_no(self, "ยังมีสินค้าในบิลที่ยังไม่ชำระ\nออกจากระบบแล้วบิลนี้จะหายไป ต้องการออกหรือไม่?",
+            if not ask_yes_no(self, "ยังมีสินค้าในบิลที่ยังไม่ชำระ\nระบบเก็บตะกร้าไว้ให้ จะถามให้กู้คืนตอนเข้าสู่ระบบครั้งถัดไป\nต้องการออกจากระบบหรือไม่?",
                               danger=True):
                 return
         self.on_logout()

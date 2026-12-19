@@ -176,7 +176,7 @@ class App:
         if self.main is not None:
             order = self.main.screens.get("order")
             if order is not None and getattr(order, "has_open_cart", lambda: False)():
-                if not ask_yes_no(self.root, "ยังมีบิลที่ยังไม่ชำระ ต้องการปิดโปรแกรมหรือไม่?\n(แนะนำให้พักบิลไว้ก่อน)",
+                if not ask_yes_no(self.root, "ยังมีบิลที่ยังไม่ชำระ ต้องการปิดโปรแกรมหรือไม่?\n(ระบบเก็บตะกร้าไว้ให้กู้คืนตอนเปิดครั้งหน้า — หรือกดพักบิลไว้ก่อนก็ได้)",
                                   yes="ปิดโปรแกรม", no="กลับไปขาย", danger=True):
                     return
         if close_day:

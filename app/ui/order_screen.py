@@ -20,9 +20,11 @@ from app import constants as C
 from app.models import category as category_model
 from app.models import order as order_model
 from app.models import product as product_model
+from app.models import setting
 from app.models.product import Product
 from app.services.barcode import BarcodeBuffer
 from app.services.cart import Cart, CartItem, ChosenOption
+from app.services import cart_store
 from app.services.display_bus import bus
 from app.services.sound import player as sound
 from app.ui.common import (BaseScreen, ModalDialog, ScrollFrame, ask_yes_no, guard, make_tree, show_error,
@@ -47,6 +49,7 @@ class OrderScreen(BaseScreen):
     def __init__(self, master: tk.Misc, app: "MainWindow") -> None:
         super().__init__(master, app, show_back=False)
         self.cart = Cart()
+        self._autosave_ready = False   # ยังไม่บันทึกจนกว่าจะถามเรื่องกู้คืนตะกร้าค้างก่อน (กันลบไฟล์ทิ้ง)
         self.products: list[Product] = []
         self.cards: list[ProductCard] = []
         self.category_id: int | None = None
@@ -215,7 +218,38 @@ class OrderScreen(BaseScreen):
     def on_show(self) -> None:
         self.reload_menu()
         self._refresh_held_count()
+        if not self._autosave_ready:
+            self._autosave_ready = True
+            self.after(200, self._offer_restore)
         self.after(50, self.focus_scan)
+
+    def _offer_restore(self) -> None:
+        """ไฟดับ/โปรแกรมปิดกลางคัน → ถามว่าจะกู้คืนตะกร้าที่ค้างไหม"""
+        saved = cart_store.load()
+        if saved is None:
+            return
+        cart = saved.cart
+        ids = {i.product_id for i in cart.items}
+        alive = {p.id for p in guard(self, product_model.list_products) or []}
+        cart.items = [i for i in cart.items if i.product_id in alive]   # เมนูที่ถูกลบไปแล้วตัดทิ้ง
+        if cart.held_order_id and not any(o.id == cart.held_order_id for o in (guard(self, order_model.list_held) or [])):
+            cart.held_order_id = cart.held_order_no = None               # บิลพักนั้นถูกปิดไปแล้วจากที่อื่น
+        if cart.is_empty():
+            cart_store.clear()
+            return
+        lost = len(ids - alive)
+        who = f" โดย {saved.username}" if saved.username else ""
+        msg = (f"พบตะกร้าที่ยังไม่ได้ชำระ จากเวลา {saved.saved_at:%d/%m %H:%M}{who}\n"
+               f"{cart.count} ชิ้น • {money(cart.total)}\n\nต้องการกู้คืนตะกร้านี้หรือไม่?")
+        if lost:
+            msg += f"\n(มี {lost} รายการที่เมนูถูกลบไปแล้ว จะไม่ถูกกู้คืน)"
+        if ask_yes_no(self, msg, "กู้คืนตะกร้า", yes="กู้คืน", no="ทิ้งตะกร้านี้"):
+            self.cart = cart
+            self.render_cart()
+            setting.audit(self.app.user.id, "cart_restored", {"items": cart.count, "from_user": saved.username})
+        else:
+            cart_store.clear()
+        self.focus_scan()
 
     def reload_menu(self) -> None:
         cats = guard(self, category_model.list_all, True)
@@ -399,6 +433,8 @@ class OrderScreen(BaseScreen):
         else:
             self.bill_label.configure(text="บิลใหม่", bootstyle="default")
         self.publish_cart()
+        if self._autosave_ready:
+            cart_store.save(self.cart, self.app.user.username)
 
     def publish_cart(self) -> None:
         """ส่งรายการในตะกร้าไปจอลูกค้า"""

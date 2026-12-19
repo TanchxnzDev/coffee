@@ -122,3 +122,23 @@ def test_production_iterations_meet_owasp():
 
     src = (Path(__file__).resolve().parent.parent / "app" / "models" / "user.py").read_text(encoding="utf-8")
     assert int(re.search(r"PBKDF2_ITERATIONS = ([\d_]+)", src).group(1).replace("_", "")) >= 600_000
+
+
+# ------------------------------------------------------------------ 1.2.0: ตะกร้ากันไฟดับ
+def test_cart_autosave_roundtrip_and_corruption(tmp_path: Path):
+    from app.services import cart_store
+    from app.services.cart import Cart, CartItem, ChosenOption
+
+    cart = Cart(held_order_id=7, held_order_no="261219-0007")
+    cart.add(CartItem(1, "ลาเต้ 🧋", Decimal("55"), Decimal("16"), (ChosenOption("size", "L", Decimal("20")),), 2))
+    cart_store.save(cart, "admin", tmp_path)
+    assert not (tmp_path / "open_cart.tmp").exists()            # เขียนแบบ atomic เสร็จแล้วไม่มีไฟล์ชั่วคราวค้าง
+    saved = cart_store.load(tmp_path)
+    assert saved and saved.username == "admin" and saved.cart.total == Decimal("150.00")
+    assert saved.cart.held_order_no == "261219-0007" and saved.cart.items[0].options[0].option_name == "L"
+
+    cart_store.save(Cart(), "admin", tmp_path)                   # ตะกร้าว่าง = ลบไฟล์
+    assert cart_store.load(tmp_path) is None
+
+    (tmp_path / "open_cart.json").write_text("{ไม่ใช่ json", encoding="utf-8")
+    assert cart_store.load(tmp_path) is None and (tmp_path / "open_cart.bad").exists()
