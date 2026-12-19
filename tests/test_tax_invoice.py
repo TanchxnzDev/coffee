@@ -112,3 +112,21 @@ def test_numbers_unique_under_concurrency(db_cfg):
     assert len(set(nums)) == 4
     seqs = sorted(int(n.rsplit("-", 1)[1]) for n in nums)
     assert seqs == list(range(seqs[0], seqs[0] + 4))
+
+
+def test_pdf_html_and_edge(db, tmp_path):
+    from app.utils import tax_invoice_pdf as P
+
+    oid = _sale(2)
+    inv = tax_invoice.issue(oid, Buyer("บริษัท <ทดสอบ> & ลูก", tax_id="0105533333333", email="a@b.c"), None, SHOP,
+                            note="หมายเหตุ")
+    items = order.get_order(oid).items
+    html = P.build_html(inv, items)
+    assert "ต้นฉบับ" in html and "สำเนา" in html and inv.invoice_no in html
+    assert "&lt;ทดสอบ&gt; &amp; ลูก" in html                      # escape ข้อความจากผู้ใช้
+    assert "บาทถ้วน" in html or "สตางค์" in html
+    assert "ต้นฉบับ" not in P.build_html(inv, items, reprint=True)
+    if P.find_edge() is None:
+        pytest.skip("ไม่มี Microsoft Edge")
+    pdf = P.make_pdf(inv, items, None, out_dir=tmp_path)
+    assert pdf.read_bytes()[:4] == b"%PDF" and not pdf.with_suffix(".html").exists()
