@@ -340,3 +340,24 @@ def test_backdated_void_requires_confirmation_and_is_audited(db):
     assert first["void_backdated"] is False
     assert second["void_backdated"] is True and second["business_date"] == str(old_day)
     assert second["voided_business_date"] > second["business_date"]
+
+
+# ------------------------------------------------------------------ 1.2.1: ลำดับ audit + ลบทีละก้อน
+def test_failed_update_writes_no_audit(db):
+    from app.models import category
+    from app.models.category import Category
+
+    a = category.get_or_create("หมวดเอ")
+    category.get_or_create("หมวดบี")
+    before = db.scalar("SELECT COUNT(*) FROM audit_log WHERE action='category_updated'")
+    with pytest.raises(Exception):
+        category.save(Category(a, "หมวดบี"))                         # ชื่อซ้ำ → UPDATE ล้ม
+    assert db.scalar("SELECT COUNT(*) FROM audit_log WHERE action='category_updated'") == before
+
+
+def test_audit_purge_in_batches(db):
+    db.execute("INSERT INTO audit_log (action, created_at) SELECT 'ancient', NOW() - INTERVAL 5 YEAR"
+               " FROM (SELECT 1 FROM information_schema.COLUMNS LIMIT 25) x")
+    assert setting.purge_old_audit(batch=10, max_rounds=2) == 20       # จำกัดต่อรอบ
+    assert db.scalar("SELECT COUNT(*) FROM audit_log WHERE action='ancient'") == 5
+    assert setting.purge_old_audit(batch=10, max_rounds=2) == 5        # รอบถัดไปลบที่เหลือ

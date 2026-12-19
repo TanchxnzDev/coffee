@@ -81,16 +81,26 @@ def audit_change(action: str, entity: str, entity_id: Any, before: dict[str, Any
     audit(None, action, {"entity": entity, "id": entity_id, "changes": changes, **extra})
 
 
-def purge_old_audit() -> int:
-    """ลบ audit ที่เก่ากว่าระยะเก็บ (ค่าเริ่มต้น 3 ปี) — เรียกตอนเปิดโปรแกรม"""
+PURGE_BATCH = 1000
+PURGE_MAX_ROUNDS = 20       # ต่อการเปิดโปรแกรม 1 ครั้ง ลบสูงสุด 20,000 แถว ที่เหลือลบรอบถัดไป (เปิดโปรแกรมไม่ช้า)
+
+
+def purge_old_audit(batch: int = PURGE_BATCH, max_rounds: int = PURGE_MAX_ROUNDS) -> int:
+    """ลบ audit ที่เก่ากว่าระยะเก็บ (ค่าเริ่มต้น 3 ปี) ทีละก้อน — เรียกตอนเปิดโปรแกรม คืนจำนวนที่ลบ"""
+    total = 0
     try:
         days = int(get(AUDIT_RETENTION_KEY, str(AUDIT_RETENTION_DEFAULT)) or AUDIT_RETENTION_DEFAULT)
         if days <= 0:
             return 0
-        return get_db().execute("DELETE FROM audit_log WHERE created_at < NOW() - INTERVAL %s DAY", (days,))
+        for _ in range(max_rounds):
+            n = get_db().execute("DELETE FROM audit_log WHERE created_at < NOW() - INTERVAL %s DAY ORDER BY id"
+                                 " LIMIT %s", (days, batch))
+            total += n
+            if n < batch:
+                break
     except Exception:
         log.warning("audit purge failed", exc_info=True)
-        return 0
+    return total
 
 
 def recent_audit(start: Any, end: Any, limit: int = 1000) -> list[dict[str, Any]]:

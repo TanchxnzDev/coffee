@@ -120,12 +120,13 @@ def save(user: User, password: str | None = None) -> int:
     else:
         _guard_last_admin(user)
         old = db.query_one("SELECT username, full_name, role, is_active FROM users WHERE id=%s", (user.id,))
+        db.execute("UPDATE users SET username=%s, full_name=%s, role=%s, is_active=%s WHERE id=%s",
+                   (username, user.full_name.strip(), user.role, int(user.is_active), user.id))
+        # บันทึก audit หลังแก้สำเร็จเท่านั้น
         setting.audit_change("user_updated", "user", user.id,
                              {k: (bool(v) if k == "is_active" else v) for k, v in old.items()} if old else None,
                              {"username": username, "full_name": user.full_name.strip(), "role": user.role,
                               "is_active": user.is_active})
-        db.execute("UPDATE users SET username=%s, full_name=%s, role=%s, is_active=%s WHERE id=%s",
-                   (username, user.full_name.strip(), user.role, int(user.is_active), user.id))
         if password:
             set_password(user.id, password)
     return user.id

@@ -47,13 +47,14 @@ def save(cat: Category) -> int:
         setting.audit(None, "category_created", {"entity": "category", "id": cat.id, "name": name})
     else:
         old = db.query_one("SELECT name, is_active FROM categories WHERE id=%s", (cat.id,))
-        setting.audit_change("category_updated", "category", cat.id,
-                             {"name": old["name"], "is_active": bool(old["is_active"])} if old else None,
-                             {"name": name, "is_active": cat.is_active})
         db.execute(
             "UPDATE categories SET name=%s, sort_order=%s, is_active=%s WHERE id=%s",
             (name, cat.sort_order, int(cat.is_active), cat.id),
         )
+        # บันทึก audit หลังแก้สำเร็จเท่านั้น (UPDATE พัง = ไม่มีบันทึกของสิ่งที่ไม่ได้เกิด)
+        setting.audit_change("category_updated", "category", cat.id,
+                             {"name": old["name"], "is_active": bool(old["is_active"])} if old else None,
+                             {"name": name, "is_active": cat.is_active})
     return cat.id
 
 
