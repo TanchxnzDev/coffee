@@ -45,7 +45,8 @@ if ($iscc) {
 }
 
 if ($installer) {
-    $latest = [ordered]@{ version = $version; installer = $installer; notes = $Notes; force = [bool]$Force }
+    $sha = (Get-FileHash -Algorithm SHA256 (Join-Path $root "dist\installer\$installer")).Hash.ToLower()
+    $latest = [ordered]@{ version = $version; installer = $installer; sha256 = $sha; notes = $Notes; force = [bool]$Force }
     $latest | ConvertTo-Json | Out-File -Encoding utf8 (Join-Path $root "dist\installer\latest.json")
     Write-Host "เสร็จ: dist\installer\$installer + latest.json" -ForegroundColor Green
     Write-Host "อัปเดตร้าน: คัดลอกทั้งสองไฟล์ไปโฟลเดอร์อัปเดตที่แชร์ในร้าน (เก็บตัวติดตั้งเวอร์ชันเก่าไว้เผื่อย้อนกลับ)"

@@ -71,6 +71,7 @@ def test_update_check(tmp_path: Path):
     (tmp_path / "setup.exe").write_bytes(b"x")
     info = updates.check(str(tmp_path))
     assert info and info.version == "9.9.9" and info.force and info.notes == "ใหม่"
+    assert "sha256" in info.error                                     # ไม่มีรหัสตรวจสอบ → ห้ามติดตั้ง
     (tmp_path / "latest.json").write_text(json.dumps({"version": C.APP_VERSION, "installer": "setup.exe"}),
                                           encoding="utf-8")
     assert updates.check(str(tmp_path)) is None                       # เวอร์ชันเท่ากัน = ไม่ต้องอัปเดต
@@ -280,3 +281,34 @@ def test_negative_stock_reported(db):
     assert s["negative_stock"][0]["qty"] == "-2.00"
     assert "ติดลบ 1 รายการ" in formatters.format_day_summary(s, "ร้าน")
     assert "ติดลบ 1 รายการ" in formatters.stock_text()
+
+
+
+# ------------------------------------------------------------------ 1.2.1: SHA-256 ตัวติดตั้ง
+def test_update_sha256_verified(tmp_path: Path):
+    import hashlib
+
+    setup = tmp_path / "CoffeePOS-Setup-9.9.9.exe"
+    setup.write_bytes(b"real installer bytes")
+    good = hashlib.sha256(b"real installer bytes").hexdigest()
+
+    def write(sha: str) -> None:
+        (tmp_path / "latest.json").write_text(json.dumps({"version": "9.9.9", "installer": setup.name,
+                                                          "sha256": sha}), encoding="utf-8")
+
+    write(good)
+    info = updates.check(str(tmp_path))
+    assert info and info.error == "" and info.sha256 == good
+
+    write("0" * 64)                                                    # checksum ผิด → ปฏิเสธ + เตือน
+    bad = updates.check(str(tmp_path))
+    assert bad and "ไม่ตรง" in bad.error
+
+    write("not-a-hash")
+    assert "sha256" in updates.check(str(tmp_path)).error
+
+    write(good.upper())                                               # ตัวพิมพ์ใหญ่ก็รับได้
+    info = updates.check(str(tmp_path))
+    assert info.error == ""
+    setup.write_bytes(b"tampered after check")                        # ไฟล์ถูกเปลี่ยนหลังตรวจ → ตรวจซ้ำก่อนรันต้องจับได้
+    assert "ไม่ตรง" in updates.verify(info)

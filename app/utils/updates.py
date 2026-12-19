@@ -10,9 +10,14 @@ latest.json:
 
 เครื่องลูกเช็กตอนเปิดโปรแกรม → ถามว่าจะอัปเดตไหม → สำรองข้อมูลก่อน → เปิดตัวติดตั้ง → ปิดโปรแกรม
 Rollback: เก็บตัวติดตั้งเวอร์ชันเก่าไว้ในโฟลเดอร์เดียวกัน (รันเวอร์ชันเก่าทับได้) + ไฟล์ backup ก่อนอัปเดต
+
+ความปลอดภัย: latest.json ต้องมี "sha256" ของตัวติดตั้ง (tools/build_release.ps1 ใส่ให้)
+ตรวจตอนเจออัปเดต และตรวจซ้ำอีกครั้งก่อนเปิดตัวติดตั้ง — ไม่ตรง/ไม่มี = ไม่ติดตั้ง + เตือน
+(กันไฟล์เสีย/ถูกเปลี่ยนในโฟลเดอร์แชร์ — ยังไม่ใช่ code signing)
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 from dataclasses import dataclass
@@ -30,6 +35,33 @@ class UpdateInfo:
     installer: Path
     notes: str
     force: bool
+    sha256: str = ""
+    error: str = ""          # ไม่ว่าง = ห้ามติดตั้ง (checksum ไม่ตรง/ไม่มี) — แสดงเตือนผู้ใช้
+
+
+def file_sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def verify(info: UpdateInfo) -> str:
+    """คืน "" ถ้าตัวติดตั้งตรงกับ sha256 ใน latest.json ไม่งั้นคืนข้อความเตือน"""
+    expected = info.sha256.strip().lower()
+    if len(expected) != 64 or any(c not in "0123456789abcdef" for c in expected):
+        return ("ไฟล์อัปเดตไม่มีรหัสตรวจสอบ (sha256) ที่ถูกต้อง — ระบบจะไม่ติดตั้ง\n"
+                "ให้ผู้ดูแลสร้างชุดอัปเดตใหม่ด้วย tools\\build_release.ps1")
+    try:
+        actual = file_sha256(info.installer)
+    except OSError as exc:
+        return f"อ่านตัวติดตั้งไม่ได้: {exc}"
+    if actual != expected:
+        log.warning("update: sha256 mismatch for %s (expected %s, got %s)", info.installer, expected, actual)
+        return ("ตัวติดตั้งในโฟลเดอร์อัปเดตไม่ตรงกับรหัสตรวจสอบ (sha256)\n"
+                "ไฟล์อาจเสียหายหรือถูกเปลี่ยน — ระบบจะไม่ติดตั้ง กรุณาแจ้งผู้ดูแลระบบ")
+    return ""
 
 
 def check(update_dir: str) -> UpdateInfo | None:
@@ -52,5 +84,7 @@ def check(update_dir: str) -> UpdateInfo | None:
     if not installer.is_file():
         log.warning("update: installer %s not found", installer)
         return None
-    return UpdateInfo(version=version, installer=installer, notes=str(data.get("notes", "")),
-                      force=bool(data.get("force", False)))
+    info = UpdateInfo(version=version, installer=installer, notes=str(data.get("notes", "")),
+                      force=bool(data.get("force", False)), sha256=str(data.get("sha256", "")))
+    info.error = verify(info)
+    return info

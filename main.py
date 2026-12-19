@@ -136,6 +136,10 @@ class App:
         if self.main is not None and getattr(self.main.screens.get("order"), "has_open_cart", lambda: False)():
             if not info.force and not manual:
                 return  # กำลังขายอยู่ ไม่ขัดจังหวะ — เช็กใหม่ตอนเปิดครั้งหน้า
+        if info.error:   # checksum ไม่ตรง/ไม่มี → ไม่ติดตั้งเด็ดขาด (บังคับอัปเดตก็ไม่ติดตั้ง)
+            log.warning("update %s rejected: %s", info.version, info.error)
+            show_warning(self.root, f"พบเวอร์ชัน {info.version} แต่ไม่ผ่านการตรวจสอบ\n\n{info.error}", "ไม่ติดตั้งอัปเดต")
+            return
         msg = (f"มีเวอร์ชันใหม่ {info.version} (เครื่องนี้ {C.APP_VERSION})\n\n{info.notes}\n\n"
                "ระบบจะสำรองข้อมูลก่อน แล้วเปิดตัวติดตั้ง และปิดโปรแกรมนี้")
         if info.force:
@@ -155,6 +159,13 @@ class App:
         dlg.protocol("WM_DELETE_WINDOW", lambda: None)
 
         def done(_: object) -> None:
+            from app.utils import updates
+
+            problem = updates.verify(info)  # type: ignore[arg-type]   # ตรวจซ้ำก่อนรัน (ไฟล์อาจถูกเปลี่ยนระหว่างรอ)
+            if problem:
+                dlg.destroy()
+                show_warning(self.root, problem, "ไม่ติดตั้งอัปเดต")
+                return
             try:
                 os.startfile(str(info.installer))  # type: ignore[attr-defined]
             except OSError as exc:
