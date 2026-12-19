@@ -206,6 +206,11 @@ def void_order(order_id: int, user_id: int | None, reason: str, allow_backdated:
             raise NotFoundError("ไม่พบบิล")
         if row["status"] != "completed":
             raise ValidationError("ยกเลิกได้เฉพาะบิลที่ชำระแล้ว")
+        cur.execute("SELECT invoice_no FROM tax_invoices WHERE order_id=%s AND status='issued'", (order_id,))
+        inv = cur.fetchone()
+        if inv:
+            raise ValidationError(f"บิลนี้ออกใบกำกับภาษีเต็มรูปแล้ว (เลขที่ {inv['invoice_no']})\n"
+                                  "ต้องยกเลิกใบกำกับภาษีก่อน จึงจะยกเลิกบิลได้")
         bill_day = row["business_date"] or row["paid_date"]
         today = timeutil.business_date_of(row["now"])
         backdated = bool(bill_day and bill_day < today)
