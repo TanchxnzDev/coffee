@@ -140,6 +140,9 @@ class SettingsScreen(BaseScreen):
             show_error(self, exc)
             return
         s, a = self.cfg.shop, self.cfg.app
+        audit_fields = ("name", "address", "phone", "tax_id", "currency", "vat_enabled", "vat_rate", "promptpay_id",
+                        "promptpay_name")
+        before = {k: getattr(s, k) for k in audit_fields}
         s.name, s.address = str(v["name"].get()).strip(), str(v["address"].get()).strip()
         s.phone, s.tax_id = str(v["phone"].get()).strip(), str(v["tax_id"].get()).strip()
         s.currency = str(v["currency"].get()).strip() or "฿"
@@ -148,6 +151,7 @@ class SettingsScreen(BaseScreen):
         a.print_receipt, a.receipt_width = bool(v["print_receipt"].get()), width
         s.promptpay_id, s.promptpay_name = pid, str(v["promptpay_name"].get()).strip()
         if try_run(self, self.cfg.save):
+            setting.audit_change("setting_changed", "shop", "shop", before, {k: getattr(s, k) for k in audit_fields})
             set_currency(s.currency)
             show_success(self, "บันทึกข้อมูลร้านแล้ว\n(ชื่อร้านบนแถบด้านบนจะเปลี่ยนเมื่อเข้าสู่ระบบใหม่)")
 

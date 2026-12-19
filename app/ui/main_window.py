@@ -50,6 +50,9 @@ class MainWindow(tb.Frame):
                  on_exit: Callable[..., None]) -> None:
         super().__init__(master)
         self.cfg = cfg
+        from app.models import setting as _setting
+
+        _setting.set_current_user(user.id)   # model ที่บันทึก audit เองจะรู้ว่าใครเป็นคนทำ
         self.user = user
         self.on_logout = on_logout
         self.on_exit = on_exit
@@ -277,6 +280,12 @@ class MainWindow(tb.Frame):
             cur.focus_scan()  # type: ignore[attr-defined]
 
     def teardown(self) -> None:
+        from app.models import setting as _setting
+
+        _setting.set_current_user(None)
+        self._teardown_rest()
+
+    def _teardown_rest(self) -> None:
         """เรียกก่อนทำลายหน้าต่างหลัก (logout): ปลดคีย์ลัด, เมนูบาร์, จอลูกค้า"""
         self.idle.stop()
         self.unbind_all_keys()

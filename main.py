@@ -67,6 +67,7 @@ class App:
                 get_db().init_schema()
                 seed.seed_if_empty()
                 station.register(self.cfg)
+                setting.purge_old_audit()   # เก็บ audit ตามระยะที่ตั้ง (ค่าเริ่ม 3 ปี)
                 break
             except (DBConnectionError, ValueError) as exc:
                 message = exc.message if isinstance(exc, AppError) else str(exc)

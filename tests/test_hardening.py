@@ -199,3 +199,46 @@ def test_migration_v4_backfills_business_date(db):
     assert setting.get("schema_version") == str(migrations.LATEST)
     row = db.query_one("SELECT business_date, completed_at FROM orders WHERE id=%s", (oid,))
     assert row["business_date"] == row["completed_at"].date()
+
+
+# ------------------------------------------------------------------ 1.2.0: audit ครอบคลุม
+def test_audit_records_price_change_menu_and_users(db):
+    from app.models import category, user
+    from app.models.product import Product
+    from app.ui.report_screen import audit_summary
+
+    setting.set_current_user(1)
+    try:
+        p = product.find_by_barcode("8850000000028")
+        p.price = Decimal("49")
+        product.save(p)
+        product.save(p)                                  # ไม่มีอะไรเปลี่ยน → ไม่บันทึกซ้ำ
+        new_id = product.save(Product(None, p.category_id, "มัทฉะ", Decimal("60")))
+        product.delete(new_id)
+        cid = category.get_or_create("ของหวาน")
+        category.delete(cid)
+        uid = user.save(user.User(None, "newbie", "", "staff"), "Strong#123")
+        u = user.User(uid, "newbie", "", "admin", True)
+        user.save(u)
+    finally:
+        setting.set_current_user(None)
+    rows = db.query("SELECT user_id, action, detail FROM audit_log ORDER BY id")
+    actions = [r["action"] for r in rows]
+    assert actions.count("product_updated") == 1
+    for a in ("product_created", "product_deleted", "category_created", "category_deleted", "user_created",
+              "user_updated"):
+        assert a in actions, a
+    upd = next(r for r in rows if r["action"] == "product_updated")
+    assert upd["user_id"] == 1 and "55" in upd["detail"] and "49" in upd["detail"]
+    assert "price: 55.00 → 49" in audit_summary(upd["detail"])
+    role = next(r for r in rows if r["action"] == "user_updated")
+    assert "admin" in role["detail"] and "Strong#123" not in " ".join(r["detail"] or "" for r in rows)
+
+
+def test_audit_retention_purge(db):
+    setting.audit(None, "old_event")
+    db.execute("UPDATE audit_log SET created_at = NOW() - INTERVAL 4 YEAR WHERE action='old_event'")
+    setting.audit(None, "new_event")
+    assert setting.purge_old_audit() == 1
+    actions = [r["action"] for r in db.query("SELECT action FROM audit_log")]
+    assert "old_event" not in actions and "new_event" in actions

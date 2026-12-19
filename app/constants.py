@@ -100,3 +100,16 @@ MSG_DB_LOST = "การเชื่อมต่อฐานข้อมูล�
 MSG_UNKNOWN = "เกิดข้อผิดพลาดที่ไม่คาดคิด ระบบบันทึกรายละเอียดไว้ในไฟล์ log แล้ว\nกรุณาแจ้งผู้ดูแลระบบ"
 MSG_DUPLICATE = "ข้อมูลซ้ำกับที่มีอยู่แล้ว"
 MSG_IN_USE = "ลบไม่ได้ เพราะข้อมูลนี้ถูกใช้งานอยู่ (เช่น มีประวัติการขาย)"
+
+# ชื่อการกระทำใน audit_log สำหรับแสดงผล (action ที่ไม่มีในนี้แสดงตามรหัส)
+AUDIT_ACTIONS: dict[str, str] = {
+    "login": "เข้าสู่ระบบ", "logout": "ออกจากระบบ", "login_failed": "เข้าสู่ระบบไม่สำเร็จ",
+    "password_changed": "เปลี่ยนรหัสผ่าน", "reset_password": "ตั้งรหัสผ่านให้ผู้อื่น",
+    "lock": "ล็อกหน้าจอ", "lock_auto": "ล็อกหน้าจอ (อัตโนมัติ)", "unlock": "ปลดล็อก", "unlock_failed": "ปลดล็อกไม่สำเร็จ",
+    "void_order": "ยกเลิกบิล (void)", "cart_restored": "กู้คืนตะกร้า",
+    "product_created": "เพิ่มเมนู", "product_updated": "แก้ไขเมนู", "product_deleted": "ลบเมนู",
+    "product_deactivated": "ปิดขายเมนู", "category_created": "เพิ่มหมวด", "category_updated": "แก้ไขหมวด",
+    "category_deleted": "ลบหมวด", "user_created": "เพิ่มผู้ใช้", "user_updated": "แก้ไขผู้ใช้",
+    "stock_adjust": "ปรับยอดสต็อก", "stock_count_complete": "ยืนยันใบตรวจนับ", "stock_count_cancel": "ยกเลิกใบตรวจนับ",
+    "setting_changed": "เปลี่ยนการตั้งค่า", "restore": "กู้คืนข้อมูล",
+}

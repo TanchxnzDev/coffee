@@ -14,6 +14,7 @@ from app import timeutil
 from app import constants as C
 from app.models import order as order_model
 from app.models import report as report_model
+from app.models import setting
 from app.ui.common import (BaseScreen, ModalDialog, ask_text, ask_yes_no, fill_tree, guard, make_tree,
                            run_async, show_error, show_success, show_warning, try_run)
 from app.ui.theme import FONTS
@@ -100,6 +101,11 @@ class ReportScreen(BaseScreen):
         self.bill_tree.bind("<Double-1>", lambda e: self.view_bill())
         nb.add(bills, text="🧾 รายการบิล")
 
+        self.audit_tree, f = make_tree(nb, [("time", "เวลา", 150, "w"), ("user", "ผู้ใช้", 100, "w"),
+                                            ("station", "เครื่อง", 110, "w"), ("action", "การกระทำ", 170, "w"),
+                                            ("detail", "รายละเอียด", 420, "w")])
+        nb.add(f, text="🛡 บันทึกการใช้งาน")
+
     # ------------------------------------------------------------
     def on_show(self) -> None:
         self._render_cutoff()
@@ -169,7 +175,8 @@ class ReportScreen(BaseScreen):
         def work() -> dict[str, Any]:
             return {"summary": report_model.summary(s, e), "daily": report_model.daily(s, e),
                     "top": report_model.top_products(s, e), "payment": report_model.by_payment(s, e),
-                    "orders": order_model.list_orders(s, e)}
+                    "orders": order_model.list_orders(s, e),
+                    "audit": setting.recent_audit(*timeutil.business_range(s, e))}
 
         def done(data: dict[str, Any]) -> None:
             if not self.winfo_exists():
@@ -201,6 +208,11 @@ class ReportScreen(BaseScreen):
                                                 o.username, C.PAYMENT_METHODS.get(o.payment_method or "", "-"),
                                                 money(o.grand_total, False), C.ORDER_STATUS[o.status]),
                                     ("voided",) if o.status == "voided" else ()) for o in d["orders"]])
+        fill_tree(self.audit_tree, [(str(a["id"]), (thai_datetime(a["created_at"]), a.get("username") or "-",
+                                                    a.get("station_name") or "-",
+                                                    C.AUDIT_ACTIONS.get(a["action"], a["action"]),
+                                                    audit_summary(a.get("detail"))), ())
+                                    for a in d.get("audit", [])])
 
     # ------------------------------------------------------------ bills
     def _selected_bill(self) -> int | None:
@@ -296,6 +308,30 @@ class ReportScreen(BaseScreen):
                 os.startfile(path)  # type: ignore[attr-defined]
             except OSError:
                 pass
+
+
+def audit_summary(detail: Any) -> str:
+    """แปลง detail (JSON) เป็นข้อความสั้นอ่านง่าย เช่น "ลาเต้: price 55 → 49" """
+    import json
+
+    if not detail:
+        return ""
+    try:
+        d = json.loads(detail)
+    except (ValueError, TypeError):
+        return str(detail)[:200]
+    if not isinstance(d, dict):
+        return str(d)[:200]
+    name = d.get("product") or d.get("name") or d.get("username") or d.get("user") or d.get("order_no") or ""
+    parts = [str(name)] if name else []
+    for field, (old, new) in (d.get("changes") or {}).items():
+        parts.append(f"{field}: {old if old is not None else '-'} → {new}")
+    for key in ("reason", "note", "count_no", "file", "entity"):
+        if key in d and key != "entity" and d[key]:
+            parts.append(f"{key}: {d[key]}")
+    if not d.get("changes") and not parts:
+        parts.append(", ".join(f"{k}={v}" for k, v in d.items())[:200])
+    return " • ".join(parts)[:300]
 
 
 class ReceiptPreview(ModalDialog):

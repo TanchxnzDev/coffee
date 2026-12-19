@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.database import get_db
+from app.models import setting
 from app.errors import ValidationError
 
 
@@ -43,7 +44,12 @@ def save(cat: Category) -> int:
             "INSERT INTO categories (name, sort_order, is_active) VALUES (%s, %s, %s)",
             (name, cat.sort_order, int(cat.is_active)),
         )
+        setting.audit(None, "category_created", {"entity": "category", "id": cat.id, "name": name})
     else:
+        old = db.query_one("SELECT name, is_active FROM categories WHERE id=%s", (cat.id,))
+        setting.audit_change("category_updated", "category", cat.id,
+                             {"name": old["name"], "is_active": bool(old["is_active"])} if old else None,
+                             {"name": name, "is_active": cat.is_active})
         db.execute(
             "UPDATE categories SET name=%s, sort_order=%s, is_active=%s WHERE id=%s",
             (name, cat.sort_order, int(cat.is_active), cat.id),
@@ -63,4 +69,6 @@ def delete(cat_id: int) -> None:
     count = get_db().scalar("SELECT COUNT(*) FROM products WHERE category_id = %s", (cat_id,))
     if count:
         raise ValidationError(f"ลบไม่ได้ ยังมีเมนูในหมวดนี้ {count} รายการ\nย้ายเมนูไปหมวดอื่นก่อน")
+    name = get_db().scalar("SELECT name FROM categories WHERE id = %s", (cat_id,))
     get_db().execute("DELETE FROM categories WHERE id = %s", (cat_id,))
+    setting.audit(None, "category_deleted", {"entity": "category", "id": cat_id, "name": name})

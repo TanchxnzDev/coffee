@@ -6,6 +6,7 @@ from decimal import Decimal
 from typing import Any
 
 from app.database import get_db
+from app.models import setting
 from app.errors import NotFoundError, ValidationError
 from app.utils.formatting import D
 
@@ -137,11 +138,22 @@ def validate(p: Product) -> None:
             raise ValidationError("ประเภทตัวเลือกไม่ถูกต้อง")
 
 
+AUDIT_FIELDS = ("name", "category_id", "price", "cost", "barcode", "is_active", "track_stock", "min_stock")
+
+
+def _audit_view(p: Product) -> dict[str, Any]:
+    d = {f: getattr(p, f) for f in AUDIT_FIELDS}
+    d["options"] = ", ".join(f"{o.option_name}+{o.price_delta}" for o in p.options)
+    return d
+
+
 def save(p: Product) -> int:
-    """บันทึกเมนู + ตัวเลือกทั้งหมดใน transaction เดียว (ไม่แตะ stock_qty — ใช้ models.stock)"""
+    """บันทึกเมนู + ตัวเลือกทั้งหมดใน transaction เดียว (ไม่แตะ stock_qty — ใช้ models.stock)
+    audit: บันทึกค่าเก่า → ใหม่ ของราคา/ต้นทุน/ชื่อ/สถานะ ฯลฯ"""
     validate(p)
     barcode = (p.barcode or "").strip() or None
     db = get_db()
+    before = _audit_view(get(p.id)) if p.id else None
     if barcode:
         dup = db.query_one("SELECT id, name FROM products WHERE barcode = %s AND id <> %s", (barcode, p.id or 0))
         if dup:
@@ -164,6 +176,11 @@ def save(p: Product) -> int:
                 "INSERT INTO product_options (product_id, option_type, option_name, price_delta, sort_order)"
                 " VALUES (%s,%s,%s,%s,%s)", (p.id, o.option_type, o.option_name.strip(), o.price_delta, i))
     assert p.id is not None
+    after = _audit_view(p)
+    after["barcode"] = barcode
+    after["name"] = p.name.strip()
+    setting.audit_change("product_created" if before is None else "product_updated", "product", p.id, before,
+                         after, product=p.name.strip())
     return p.id
 
 
@@ -173,11 +190,14 @@ def delete(product_id: int) -> str:
     คืนค่า "deleted" หรือ "deactivated"
     """
     db = get_db()
+    name = db.scalar("SELECT name FROM products WHERE id = %s", (product_id,))
     sold = db.scalar("SELECT COUNT(*) FROM order_items WHERE product_id = %s", (product_id,))
     if sold:
         db.execute("UPDATE products SET is_active = 0 WHERE id = %s", (product_id,))
+        setting.audit(None, "product_deactivated", {"entity": "product", "id": product_id, "product": name})
         return "deactivated"
     db.execute("DELETE FROM products WHERE id = %s", (product_id,))
+    setting.audit(None, "product_deleted", {"entity": "product", "id": product_id, "product": name})
     return "deleted"
 
 

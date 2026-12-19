@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from app.database import get_db
+from app.models import setting
 from app.errors import ValidationError
 
 PBKDF2_ITERATIONS = 600_000        # ตามคำแนะนำ OWASP (2023) สำหรับ PBKDF2-HMAC-SHA256
@@ -114,8 +115,15 @@ def save(user: User, password: str | None = None) -> int:
             (username, user.full_name.strip(), hash_password(password), user.role, int(user.is_active),
              int(user.must_change_password)),
         )
+        setting.audit(None, "user_created", {"entity": "user", "id": user.id, "username": username,
+                                             "role": user.role})
     else:
         _guard_last_admin(user)
+        old = db.query_one("SELECT username, full_name, role, is_active FROM users WHERE id=%s", (user.id,))
+        setting.audit_change("user_updated", "user", user.id,
+                             {k: (bool(v) if k == "is_active" else v) for k, v in old.items()} if old else None,
+                             {"username": username, "full_name": user.full_name.strip(), "role": user.role,
+                              "is_active": user.is_active})
         db.execute("UPDATE users SET username=%s, full_name=%s, role=%s, is_active=%s WHERE id=%s",
                    (username, user.full_name.strip(), user.role, int(user.is_active), user.id))
         if password:
