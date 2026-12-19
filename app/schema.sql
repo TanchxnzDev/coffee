@@ -215,3 +215,65 @@ CREATE TABLE IF NOT EXISTS stations (
     last_seen     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_stations_device (device_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
+-- ใบกำกับภาษีเต็มรูป (schema v5)
+-- ข้อมูลผู้ซื้อ/ผู้ขายเก็บเป็นสำเนา ณ วันออกใบ (แก้ข้อมูลลูกค้า/ร้านภายหลัง ใบเก่าไม่เปลี่ยน)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS customers (
+    id            INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    name          VARCHAR(200) NOT NULL,
+    branch        VARCHAR(60) NOT NULL DEFAULT 'สำนักงานใหญ่',
+    tax_id        VARCHAR(20) NULL,
+    address       VARCHAR(500) NULL,
+    contact_name  VARCHAR(100) NULL,
+    phone         VARCHAR(30) NULL,
+    email         VARCHAR(120) NULL,
+    created_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY ix_customers_tax (tax_id),
+    KEY ix_customers_name (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS doc_counters (
+    doc_type      VARCHAR(10) NOT NULL,
+    period        CHAR(4) NOT NULL,
+    last_no       INT UNSIGNED NOT NULL DEFAULT 0,
+    PRIMARY KEY (doc_type, period)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS tax_invoices (
+    id             INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    invoice_no     VARCHAR(20) NOT NULL,
+    order_id       INT UNSIGNED NOT NULL,
+    customer_id    INT UNSIGNED NULL,
+    station_id     INT UNSIGNED NULL,
+    invoice_date   DATE NOT NULL,
+    status         ENUM('issued','cancelled') NOT NULL DEFAULT 'issued',
+    buyer_name     VARCHAR(200) NOT NULL,
+    buyer_branch   VARCHAR(60) NOT NULL,
+    buyer_tax_id   VARCHAR(20) NULL,
+    buyer_address  VARCHAR(500) NULL,
+    buyer_contact  VARCHAR(100) NULL,
+    buyer_phone    VARCHAR(30) NULL,
+    buyer_email    VARCHAR(120) NULL,
+    seller_json    TEXT NOT NULL,
+    reference      VARCHAR(60) NULL,
+    note           VARCHAR(255) NULL,
+    total          DECIMAL(10,2) NOT NULL,
+    discount       DECIMAL(10,2) NOT NULL,
+    grand_total    DECIMAL(10,2) NOT NULL,
+    vat_rate       DECIMAL(5,2) NOT NULL,
+    vat_amount     DECIMAL(10,2) NOT NULL,
+    before_vat     DECIMAL(10,2) NOT NULL,
+    replaces_id    INT UNSIGNED NULL,
+    issued_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    issued_by      INT UNSIGNED NULL,
+    cancelled_at   DATETIME NULL,
+    cancelled_by   INT UNSIGNED NULL,
+    cancel_reason  VARCHAR(255) NULL,
+    UNIQUE KEY uq_tax_invoices_no (invoice_no),
+    KEY ix_tax_invoices_order (order_id, status),
+    KEY ix_tax_invoices_date (invoice_date),
+    CONSTRAINT fk_tax_invoices_order FOREIGN KEY (order_id) REFERENCES orders (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -38,6 +38,8 @@ class ShopConfig:
     receipt_footer: str = "ขอบคุณที่ใช้บริการ"
     promptpay_id: str = ""            # เบอร์มือถือ / เลขบัตรประชาชน / เลขนิติบุคคล / e-Wallet
     promptpay_name: str = ""          # ชื่อบัญชีที่แสดงให้ลูกค้าเห็น (ตรวจก่อนโอน)
+    legal_name: str = ""              # ชื่อนิติบุคคล/ผู้ประกอบการตาม ภ.พ.20 (ว่าง = ใช้ชื่อร้าน)
+    branch: str = "สำนักงานใหญ่"       # สำนักงานใหญ่ หรือ สาขาที่ 00001
 
 
 @dataclass
@@ -45,7 +47,9 @@ class AppPrefs:
     sound_enabled: bool = True
     sound_volume: int = 80            # 0-100
     print_receipt: bool = False       # พิมพ์ใบเสร็จอัตโนมัติหลังชำระเงิน
-    receipt_width: int = 32           # ตัวอักษรต่อบรรทัด (58mm≈32, 80mm≈42)
+    receipt_width: int = 32           # (เดิม) ตัวอักษรต่อบรรทัด — ใช้เดาขนาดกระดาษถ้ายังไม่ตั้ง paper_mm
+    paper_mm: int = 0                 # กระดาษใบเสร็จ 58 หรือ 80 (0 = เดาจาก receipt_width)
+    pos_reg_no: str = ""              # หมายเลขเครื่อง POS ที่สรรพากรอนุมัติ (ของเครื่องนี้)
     auto_lock_minutes: int = 15       # ล็อกหน้าจอเมื่อไม่ได้ใช้งาน (0 = ปิด)
     device_id: str = ""               # รหัสเครื่องนี้ (สร้างอัตโนมัติครั้งแรก) ใช้กับตาราง stations
     update_dir: str = ""              # โฟลเดอร์แชร์ในร้านที่วางตัวติดตั้งเวอร์ชันใหม่ (ว่าง = ไม่เช็ก)

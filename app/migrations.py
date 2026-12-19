@@ -56,10 +56,19 @@ def _v4(cur: Any) -> None:
     cur.execute("UPDATE orders SET business_date = DATE(COALESCE(completed_at, created_at)) WHERE business_date IS NULL")
 
 
+def _v5(cur: Any) -> None:
+    """ใบกำกับภาษีเต็มรูป: ตาราง customers / doc_counters / tax_invoices มาจาก schema.sql
+
+    ไม่มีคอลัมน์ให้แก้ — ขึ้นเลขเวอร์ชันเพื่อให้ version gate กันเครื่องเวอร์ชันเก่า (ที่ไม่รู้จักใบกำกับ)
+    ไม่ให้ void บิลที่ออกใบกำกับภาษีไปแล้ว
+    """
+
+
 MIGRATIONS: list[tuple[int, Callable[[Any], None]]] = [
     (2, _v2),
     (3, _v3),
     (4, _v4),
+    (5, _v5),
 ]
 LATEST = max(v for v, _ in MIGRATIONS)
 

@@ -59,6 +59,16 @@ class App:
         self.root.update()
         self.connect()
 
+    def _sync_shop_info(self) -> None:
+        """ข้อมูลร้าน/ภาษีใช้ค่าจากฐานข้อมูล (ตรงกันทุกเครื่อง) — ครั้งแรกคัดลอกจาก config.ini ขึ้นไป"""
+        from app.models import shop_info
+
+        try:
+            if shop_info.sync(self.cfg.shop):
+                self.cfg.save()
+        except Exception:
+            log.warning("shop info sync failed", exc_info=True)
+
     def connect(self) -> None:
         message = ""
         while True:
@@ -67,6 +77,7 @@ class App:
                 get_db().init_schema()
                 seed.seed_if_empty()
                 station.register(self.cfg)
+                self._sync_shop_info()
                 setting.purge_old_audit()   # เก็บ audit ตามระยะที่ตั้ง (ค่าเริ่ม 3 ปี)
                 break
             except (DBConnectionError, ValueError) as exc:
