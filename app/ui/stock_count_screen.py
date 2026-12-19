@@ -106,8 +106,8 @@ class StockCountScreen(BaseScreen):
         # ส่วนล่าง pack ก่อน (side=bottom) ให้มองเห็นเสมอ
         bottom = tb.Frame(right)
         bottom.pack(side="bottom", fill="x", pady=(C.PAD_S, 0))
-        self.summary_label = tb.Label(bottom, text="", font=FONTS.body_bold)
-        self.summary_label.pack(side="left")
+        self.summary_label = tb.Label(right, text="", font=FONTS.body_bold)   # บรรทัดของตัวเอง (จอแคบ 1024 ปุ่มไม่หลุด)
+        self.summary_label.pack(side="bottom", anchor="w", pady=(C.PAD_S, 0))
         self.btn_complete = tb.Button(bottom, text="✔ ยืนยันและปรับยอด", bootstyle="success",
                                       command=self.complete)
         self.btn_complete.pack(side="right")
@@ -118,7 +118,9 @@ class StockCountScreen(BaseScreen):
         entry_row = tb.Labelframe(right, text="กรอกยอดที่นับได้ (พิมพ์ตัวเลข → Enter ไปรายการถัดไป, ↑/↓ เลือก)",
                                   padding=C.PAD_S)
         entry_row.pack(side="bottom", fill="x", pady=(C.PAD_S, 0))
-        self.item_label = tb.Label(entry_row, text="—", font=FONTS.body_bold, width=26, anchor="w")
+        tb.Button(entry_row, text="บันทึก (Enter)", bootstyle="primary", command=self.save_item).pack(
+            side="right", padx=(C.PAD_S, 0))          # pack ก่อน → จอแคบปุ่มไม่หลุด
+        self.item_label = tb.Label(entry_row, text="—", font=FONTS.body_bold, width=18, anchor="w")
         self.item_label.pack(side="left")
         tb.Label(entry_row, text="นับได้").pack(side="left", padx=(C.PAD_S, 4))
         self.v_counted = tk.StringVar()
@@ -126,10 +128,8 @@ class StockCountScreen(BaseScreen):
         self.e_counted.pack(side="left")
         tb.Label(entry_row, text="หมายเหตุ").pack(side="left", padx=(C.PAD_S, 4))
         self.v_note = tk.StringVar()
-        self.e_note = tb.Entry(entry_row, textvariable=self.v_note, width=18)
+        self.e_note = tb.Entry(entry_row, textvariable=self.v_note, width=10)
         self.e_note.pack(side="left", fill="x", expand=True)
-        tb.Button(entry_row, text="บันทึก (Enter)", bootstyle="primary", command=self.save_item).pack(
-            side="left", padx=(C.PAD_S, 0))
         for w in (self.e_counted, self.e_note):
             w.bind("<Return>", lambda e: self.save_item())
             w.bind("<KP_Enter>", lambda e: self.save_item())

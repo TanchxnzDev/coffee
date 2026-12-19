@@ -471,9 +471,11 @@ class SettingsScreen(BaseScreen):
     # =========================================================== users
     def _users_tab(self, nb: tb.Notebook) -> tb.Frame:
         f = tb.Frame(nb, padding=C.PAD_L)
+        bottom_row = tb.Frame(f)                       # ล็อกจอ + นโยบายสิทธิ์ อยู่แถวล่าง (จอ 1366x768 ใส่พอ)
+        bottom_row.pack(side="bottom", fill="x", pady=(C.PAD_S, 0))
         self.user_tree, tf = make_tree(f, [("username", "ชื่อผู้ใช้", 160, "w"), ("name", "ชื่อ-สกุล", 220, "w"),
                                            ("role", "สิทธิ์", 120, "center"), ("active", "สถานะ", 100, "center")],
-                                       height=10)
+                                       height=6)
         tf.pack(side="left", fill="both", expand=True)
         side = tb.Frame(f)
         side.pack(side="left", fill="y", padx=(C.PAD_M, 0))
@@ -484,22 +486,22 @@ class SettingsScreen(BaseScreen):
             tb.Button(side, text=text, bootstyle=style, command=cmd, width=22).pack(fill="x", pady=3)
         tb.Label(side, text="ผู้ดูแล: ใช้ได้ทุกหน้า\nพนักงาน: ขาย + สต็อก", font=FONTS.small,
                  foreground=C.COLOR_MUTED, justify="left").pack(anchor="w", pady=C.PAD_M)
-        lock = tb.Labelframe(side, text="ล็อกหน้าจออัตโนมัติ", padding=C.PAD_S)
-        lock.pack(fill="x", pady=(C.PAD_S, 0))
+        lock = tb.Labelframe(bottom_row, text="ล็อกหน้าจออัตโนมัติ", padding=C.PAD_S)
+        lock.pack(side="left", fill="y")
         self.lock_minutes = tk.StringVar(value=str(self.cfg.app.auto_lock_minutes))
         row = tb.Frame(lock)
         row.pack(fill="x")
         tb.Entry(row, textvariable=self.lock_minutes, width=5).pack(side="left")
         tb.Label(row, text="นาที (0 = ปิด)").pack(side="left", padx=4)
-        tb.Button(lock, text="บันทึก", bootstyle="success-outline", command=self.save_lock).pack(fill="x", pady=(4, 0))
+        tb.Button(row, text="บันทึก", bootstyle="success-outline", command=self.save_lock).pack(side="left", padx=4)
         tb.Label(lock, text="ล็อกเองได้ที่ ไฟล์ → ล็อกหน้าจอ (Ctrl+L)", font=FONTS.small,
                  foreground=C.COLOR_MUTED).pack(anchor="w")
-        pol = tb.Labelframe(side, text="นโยบายสิทธิ์", padding=C.PAD_S)
-        pol.pack(fill="x", pady=(C.PAD_S, 0))
+        pol = tb.Labelframe(bottom_row, text="นโยบายสิทธิ์", padding=C.PAD_S)
+        pol.pack(side="left", fill="y", padx=(C.PAD_M, 0))
         from app.models import stock as stock_model
 
         self.staff_adjust = tk.BooleanVar(value=bool(guard(self, stock_model.staff_can_adjust)))
-        tb.Checkbutton(pol, text="พนักงานปรับยอดสต็อก /\nยืนยันใบตรวจนับได้", variable=self.staff_adjust,
+        tb.Checkbutton(pol, text="พนักงานปรับยอดสต็อก / ยืนยันใบตรวจนับได้", variable=self.staff_adjust,
                        bootstyle="round-toggle", command=self.save_staff_adjust).pack(anchor="w")
         self.user_tree.bind("<Double-1>", lambda e: self.edit_user())
         self.users: list[User] = []

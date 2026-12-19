@@ -70,8 +70,8 @@ class PluginScreen(BaseScreen):
         self.nb.add(self.tab_form, text="⚙ ตั้งค่า")
         bar = tb.Frame(self.tab_form)
         bar.pack(side="bottom", fill="x", pady=(C.PAD_S, 0))
-        self.status_label = tb.Label(bar, text="", font=FONTS.body_bold, wraplength=420, justify="left")
-        self.status_label.pack(side="left", fill="x", expand=True)
+        self.status_label = tb.Label(self.tab_form, text="", font=FONTS.body_bold, wraplength=640, justify="left")
+        self.status_label.pack(side="bottom", anchor="w", pady=(C.PAD_S, 0))   # บรรทัดของตัวเอง (จอแคบไม่ดันปุ่มหลุด)
         self.enabled_var = tk.BooleanVar()
         self.chk_enabled = tb.Checkbutton(bar, text="เปิดใช้ปลั๊กอินนี้", variable=self.enabled_var,
                                           bootstyle="round-toggle", command=self._toggle)
