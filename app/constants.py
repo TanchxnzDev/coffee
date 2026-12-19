@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 APP_NAME = "Coffee POS"
-APP_VERSION = "1.2.2"
+APP_VERSION = "1.3.0"
 KEYRING_SERVICE = "coffee-pos"
 
 # ---------------------------------------------------------------------------
