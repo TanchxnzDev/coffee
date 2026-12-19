@@ -217,6 +217,9 @@ def set_counted(item_id: int, counted: Decimal | None, note: str | None = None) 
 
 def complete(count_id: int, user_id: int | None) -> dict[str, Any]:
     """ยืนยันใบตรวจนับ → ปรับยอดตามส่วนต่าง คืนค่าสรุป {adjusted, unchanged, skipped, value}"""
+    from app.models.stock import require_can_adjust
+
+    require_can_adjust(user_id)   # ยืนยันใบตรวจนับ = ปรับยอด → สิทธิ์เดียวกัน
     result = {"adjusted": 0, "unchanged": 0, "skipped": 0, "value": Decimal("0.00")}
     with get_db().transaction() as cur:
         head = _require_draft(cur, count_id)

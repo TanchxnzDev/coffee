@@ -494,9 +494,26 @@ class SettingsScreen(BaseScreen):
         tb.Button(lock, text="บันทึก", bootstyle="success-outline", command=self.save_lock).pack(fill="x", pady=(4, 0))
         tb.Label(lock, text="ล็อกเองได้ที่ ไฟล์ → ล็อกหน้าจอ (Ctrl+L)", font=FONTS.small,
                  foreground=C.COLOR_MUTED).pack(anchor="w")
+        pol = tb.Labelframe(side, text="นโยบายสิทธิ์", padding=C.PAD_S)
+        pol.pack(fill="x", pady=(C.PAD_S, 0))
+        from app.models import stock as stock_model
+
+        self.staff_adjust = tk.BooleanVar(value=bool(guard(self, stock_model.staff_can_adjust)))
+        tb.Checkbutton(pol, text="พนักงานปรับยอดสต็อก /\nยืนยันใบตรวจนับได้", variable=self.staff_adjust,
+                       bootstyle="round-toggle", command=self.save_staff_adjust).pack(anchor="w")
         self.user_tree.bind("<Double-1>", lambda e: self.edit_user())
         self.users: list[User] = []
         return f
+
+    def save_staff_adjust(self) -> None:
+        from app.models import stock as stock_model
+
+        value = "1" if self.staff_adjust.get() else "0"
+        old = stock_model.staff_can_adjust()
+        if try_run(self, setting.set, stock_model.STAFF_ADJUST_KEY, value):
+            setting.audit_change("setting_changed", "policy", stock_model.STAFF_ADJUST_KEY,
+                                 {"allow_staff_adjust_stock": old}, {"allow_staff_adjust_stock": value == "1"})
+            self.app.set_message("🔐 บันทึกนโยบายสิทธิ์แล้ว")
 
     def save_lock(self) -> None:
         try:

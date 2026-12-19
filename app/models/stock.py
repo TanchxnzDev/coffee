@@ -10,7 +10,7 @@ from decimal import Decimal
 from typing import Any
 
 from app.database import get_db
-from app.errors import NotFoundError, ValidationError
+from app.errors import NotFoundError, PermissionDenied, ValidationError
 from app.models import setting
 from app.services.events import hub
 from app.utils.formatting import D
@@ -76,8 +76,26 @@ def use(product_id: int, qty: Decimal, note: str, user_id: int | None) -> Decima
     return balance
 
 
+STAFF_ADJUST_KEY = "allow_staff_adjust_stock"
+
+
+def staff_can_adjust() -> bool:
+    """นโยบายร้าน: พนักงานปรับยอดสต็อกเองได้ไหม (ค่าเริ่มต้น: ไม่ได้ — ปรับยอดกระทบต้นทุน/กำไร)"""
+    return (setting.get(STAFF_ADJUST_KEY, "0") or "0") == "1"
+
+
+def require_can_adjust(user_id: int | None) -> None:
+    """ตรวจสิทธิ์ที่ระดับ model (ไม่พึ่งแค่การซ่อนปุ่มในหน้าจอ)"""
+    if user_id is None:
+        return
+    role = get_db().scalar("SELECT role FROM users WHERE id = %s", (user_id,))
+    if role != "admin" and not staff_can_adjust():
+        raise PermissionDenied("การปรับยอดสต็อกทำได้เฉพาะผู้ดูแล\n(ผู้ดูแลเปิดสิทธิ์ให้พนักงานได้ที่ ตั้งค่า → ผู้ใช้และสิทธิ์)")
+
+
 def adjust(product_id: int, counted_qty: Decimal, note: str, user_id: int | None) -> Decimal:
     """ปรับยอดให้เท่ากับที่นับได้จริง (บันทึกส่วนต่าง)"""
+    require_can_adjust(user_id)
     counted = D(counted_qty)
     if counted < 0:
         raise ValidationError("ยอดที่นับได้ต้องไม่ติดลบ")

@@ -36,10 +36,14 @@ class StockScreen(BaseScreen):
 
         top = tb.Frame(self.content)
         top.pack(fill="x", pady=(0, C.PAD_S))
+        self.mode_buttons: dict[str, tb.Button] = {}
         for text, style, mode in (("📥 รับเข้า", "success", "receive"), ("📤 เบิกใช้", "warning", "use"),
                                   ("⚖ ปรับยอด (นับจริง)", "info", "adjust")):
-            tb.Button(top, text=text, bootstyle=style, command=lambda m=mode: self.movement(m)).pack(
-                side="left", padx=(0, C.PAD_S))
+            b = tb.Button(top, text=text, bootstyle=style, command=lambda m=mode: self.movement(m))
+            b.pack(side="left", padx=(0, C.PAD_S))
+            self.mode_buttons[mode] = b
+        self.adjust_note = tb.Label(top, text="", font=FONTS.small, foreground=C.COLOR_MUTED)
+        self.adjust_note.pack(side="left")
         tb.Checkbutton(top, text="แสดงเฉพาะใกล้หมด", variable=self.only_low, bootstyle="round-toggle",
                        command=self.refresh).pack(side="right")
 
@@ -64,6 +68,9 @@ class StockScreen(BaseScreen):
         pane.add(lower, weight=2)
 
     def on_show(self) -> None:
+        allowed = self.app.user.is_admin or bool(guard(self, stock_model.staff_can_adjust))
+        self.mode_buttons["adjust"].configure(state="normal" if allowed else "disabled")
+        self.adjust_note.configure(text="" if allowed else "ปรับยอดได้เฉพาะผู้ดูแล")
         self.refresh()
         self.after(50, self.tree.focus_set)
 

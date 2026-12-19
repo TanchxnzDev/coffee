@@ -201,9 +201,12 @@ class StockCountScreen(BaseScreen):
                                           f"มูลค่าส่วนต่างรวม {money(sc.variance_value)}")
         draft = sc.status == "draft"
         self._set_editable(draft)
+        from app.models import stock as stock_model
+
         admin = self.app.user.is_admin
-        self.btn_complete.configure(state="normal" if draft and admin else "disabled",
-                                    text="✔ ยืนยันและปรับยอด" if admin else "✔ ให้ผู้ดูแลยืนยัน")
+        can_adjust = admin or bool(guard(self, stock_model.staff_can_adjust))   # นโยบายร้าน
+        self.btn_complete.configure(state="normal" if draft and can_adjust else "disabled",
+                                    text="✔ ยืนยันและปรับยอด" if can_adjust else "✔ ให้ผู้ดูแลยืนยัน")
         self.btn_cancel.configure(state="normal" if draft and admin else "disabled")
         if sc.items:
             target = str(select_item) if select_item else next(

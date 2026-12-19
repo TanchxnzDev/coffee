@@ -242,3 +242,25 @@ def test_audit_retention_purge(db):
     assert setting.purge_old_audit() == 1
     actions = [r["action"] for r in db.query("SELECT action FROM audit_log")]
     assert "old_event" not in actions and "new_event" in actions
+
+
+# ------------------------------------------------------------------ 1.2.0: สิทธิ์ปรับยอดสต็อก
+def test_staff_adjust_policy_enforced_in_model(db):
+    from app.errors import PermissionDenied
+    from app.models import stock, stock_count, user
+
+    staff = user.save(user.User(None, "staff1", "", "staff"), "Staff#123")
+    admin_id = db.scalar("SELECT id FROM users WHERE username='admin'")
+    brownie = product.find_by_barcode("8850000000028")
+    stock.receive(brownie.id, Decimal("10"), "", staff)            # รับเข้า: พนักงานทำได้
+    with pytest.raises(PermissionDenied):
+        stock.adjust(brownie.id, Decimal("8"), "นับใหม่", staff)
+    assert stock.adjust(brownie.id, Decimal("8"), "นับใหม่", admin_id) == Decimal("8.00")
+    cid = stock_count.create_count("all", staff)                    # พนักงานเริ่มนับ/กรอกได้
+    item = stock_count.get_count(cid).items[0]
+    stock_count.set_counted(item.id, item.system_qty)
+    with pytest.raises(PermissionDenied):
+        stock_count.complete(cid, staff)
+    setting.set(stock.STAFF_ADJUST_KEY, "1")                        # ร้านเปิดสิทธิ์ให้พนักงาน
+    assert stock.adjust(brownie.id, Decimal("7"), "แตก", staff) == Decimal("7.00")
+    stock_count.complete(cid, staff)
