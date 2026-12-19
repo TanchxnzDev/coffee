@@ -32,7 +32,7 @@ TOOLS: list[dict[str, Any]] = [
     {"name": "get_payment_breakdown", "schema": _RANGE,
      "description": "ยอดขายแยกตามช่องทางชำระ (เงินสด / QR พร้อมเพย์ / บัตร) ในช่วง [start, end]"},
     {"name": "get_low_stock", "schema": _NONE,
-     "description": "สินค้าที่ตัดสต็อกและคงเหลือต่ำกว่าหรือเท่ากับขั้นต่ำ ณ ตอนนี้"},
+     "description": "สินค้าที่ตัดสต็อกและคงเหลือต่ำกว่าหรือเท่ากับขั้นต่ำ ณ ตอนนี้ รวมรายการที่ยอดติดลบ (negative=true)"},
     {"name": "get_stock_movement", "schema": _RANGE,
      "description": "ความเคลื่อนไหวสต็อกต่อสินค้าในช่วง [start, end]: ยกมา, รับเข้า, ขาย, เบิกใช้, คืน, ปรับยอด, "
                     "ตรวจนับ, คงเหลือ, มูลค่าส่วนต่างจากการตรวจนับ"},
@@ -99,8 +99,8 @@ def run_tool(name: str, args: dict[str, Any] | None, detail: bool = False) -> di
             return {"payments": [{"method": C.PAYMENT_METHODS.get(r["method"] or "", "-"), "bills": r["bills"],
                                   "revenue": float(r["revenue"])} for r in rows]}
         if name == "get_low_stock":
-            return {"items": [{"name": p.name, "qty": float(p.stock_qty), "min_stock": float(p.min_stock)}
-                              for p in product.low_stock()]}
+            return {"items": [{"name": p.name, "qty": float(p.stock_qty), "min_stock": float(p.min_stock),
+                               "negative": p.stock_qty < 0} for p in product.low_stock()]}
         if name == "get_stock_movement":
             s, e = _range(args, 92)
             return {"rows": _clean([{k: v for k, v in r.items() if k != "product_id"}

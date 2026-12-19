@@ -29,7 +29,6 @@ class StockScreen(BaseScreen):
     def __init__(self, master: tk.Misc, app: "MainWindow") -> None:
         super().__init__(master, app)
         self.products: list[Product] = []
-        self.only_low = tk.BooleanVar(value=False)
 
         self.alert = tb.Label(self.content, text="", font=FONTS.body_bold, bootstyle="danger")
         self.alert.pack(fill="x", pady=(0, C.PAD_S))
@@ -44,8 +43,10 @@ class StockScreen(BaseScreen):
             self.mode_buttons[mode] = b
         self.adjust_note = tb.Label(top, text="", font=FONTS.small, foreground=C.COLOR_MUTED)
         self.adjust_note.pack(side="left")
-        tb.Checkbutton(top, text="แสดงเฉพาะใกล้หมด", variable=self.only_low, bootstyle="round-toggle",
-                       command=self.refresh).pack(side="right")
+        self.view = tk.StringVar(value="all")
+        for code, label in (("negative", "🔴 ติดลบ"), ("low", "⚠ ใกล้หมด"), ("all", "ทั้งหมด")):
+            tb.Radiobutton(top, text=label, value=code, variable=self.view, bootstyle="primary-outline-toolbutton",
+                           command=self.refresh).pack(side="right", padx=2, ipadx=6)
 
         pane = tb.Panedwindow(self.content, orient="vertical")
         pane.pack(fill="both", expand=True)
@@ -80,20 +81,30 @@ class StockScreen(BaseScreen):
             return
         tracked = [p for p in items if p.track_stock]
         low = [p for p in tracked if p.is_low_stock and p.is_active]
-        self.alert.configure(text=f"⚠️ สินค้าใกล้หมด {len(low)} รายการ: " + ", ".join(p.name for p in low[:8])
-                             if low else "")
-        if self.only_low.get():
+        negative = [p for p in tracked if p.stock_qty < 0]
+        parts = []
+        if negative:
+            parts.append(f"🔴 สต็อกติดลบ {len(negative)} รายการ (ขายเกินที่รับเข้า — ควรตรวจนับ/ปรับยอด): "
+                         + ", ".join(f"{p.name} {qty(p.stock_qty)}" for p in negative[:6]))
+        if low:
+            parts.append(f"⚠️ ใกล้หมด {len(low)} รายการ: " + ", ".join(p.name for p in low[:8]))
+        self.alert.configure(text="\n".join(parts))
+        view = self.view.get()
+        if view == "low":
             tracked = low
+        elif view == "negative":
+            tracked = negative
         self.products = tracked
         sel = self.tree.selection()
         fill_tree(self.tree, [(str(p.id), (p.name, p.category_name, qty(p.stock_qty), qty(p.min_stock),
-                                           ("⚠ ใกล้หมด" if p.is_low_stock else "ปกติ") if p.is_active else "ปิดขาย"),
-                               ("low",) if p.is_low_stock else (() if p.is_active else ("muted",)))
+                                           ("🔴 ติดลบ" if p.stock_qty < 0 else "⚠ ใกล้หมด" if p.is_low_stock else "ปกติ")
+                                           if p.is_active else ("🔴 ติดลบ (ปิดขาย)" if p.stock_qty < 0 else "ปิดขาย")),
+                               ("low",) if p.is_low_stock or p.stock_qty < 0 else (() if p.is_active else ("muted",)))
                               for p in tracked])
         if not tracked:
-            self.tree.insert("", "end", iid="_empty", values=(
-                "ยังไม่มีสินค้าที่ตัดสต็อก — เปิด \"ตัดสต็อกเมื่อขาย\" ที่หน้าจัดการเมนู", "", "", "", ""),
-                tags=("muted",))
+            empty = {"negative": "ไม่มีสินค้าที่สต็อกติดลบ ✅", "low": "ไม่มีสินค้าใกล้หมด ✅"}.get(
+                view, "ยังไม่มีสินค้าที่ตัดสต็อก — เปิด \"ตัดสต็อกเมื่อขาย\" ที่หน้าจัดการเมนู")
+            self.tree.insert("", "end", iid="_empty", values=(empty, "", "", "", ""), tags=("muted",))
         if sel and self.tree.exists(sel[0]):
             self.tree.selection_set(sel[0])
         elif tracked:

@@ -264,3 +264,19 @@ def test_staff_adjust_policy_enforced_in_model(db):
     setting.set(stock.STAFF_ADJUST_KEY, "1")                        # ร้านเปิดสิทธิ์ให้พนักงาน
     assert stock.adjust(brownie.id, Decimal("7"), "แตก", staff) == Decimal("7.00")
     stock_count.complete(cid, staff)
+
+
+# ------------------------------------------------------------------ 1.2.0: สต็อกติดลบ
+def test_negative_stock_reported(db):
+    from app.plugins import formatters
+
+    p = product.find_by_barcode("8850000000011")        # ยังไม่ได้รับเข้า ขาย 2 → ติดลบ
+    cart = Cart()
+    cart.add(CartItem(p.id, p.name, p.price, p.cost, quantity=2))
+    order.save_order(cart, None, "completed", make_payment("cash", cart.total))
+    neg = product.negative_stock()
+    assert [x.name for x in neg] == [p.name] and neg[0].stock_qty == Decimal("-2.00")
+    s = formatters.day_summary()
+    assert s["negative_stock"][0]["qty"] == "-2.00"
+    assert "ติดลบ 1 รายการ" in formatters.format_day_summary(s, "ร้าน")
+    assert "ติดลบ 1 รายการ" in formatters.stock_text()

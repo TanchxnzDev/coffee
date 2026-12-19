@@ -201,6 +201,12 @@ def delete(product_id: int) -> str:
     return "deleted"
 
 
+def negative_stock() -> list[Product]:
+    """สินค้าที่ยอดในระบบติดลบ (ขายเกินที่รับเข้า) — ควรตรวจนับ/ปรับยอด"""
+    rows = get_db().query(_SELECT + " WHERE p.track_stock = 1 AND p.stock_qty < 0 ORDER BY p.stock_qty, p.name")
+    return [Product.from_row(r) for r in rows]
+
+
 def low_stock() -> list[Product]:
     rows = get_db().query(_SELECT + " WHERE p.track_stock = 1 AND p.is_active = 1 AND p.stock_qty <= p.min_stock ORDER BY p.name")
     return [Product.from_row(r) for r in rows]

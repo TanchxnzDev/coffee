@@ -29,6 +29,7 @@ def day_summary(day: date | None = None) -> dict[str, Any]:
         "payment": [{"method": p["method"], "bills": p["bills"], "revenue": str(p["revenue"])}
                     for p in report.by_payment(d, d)],
         "low_stock": [{"name": p.name, "qty": str(p.stock_qty), "min": str(p.min_stock)} for p in product.low_stock()],
+        "negative_stock": [{"name": p.name, "qty": str(p.stock_qty)} for p in product.negative_stock()],
         "count_due": len(stock_count.due_products()),
     }
 
@@ -47,6 +48,9 @@ def format_day_summary(s: dict[str, Any], shop: str, ai_text: str = "") -> str:
             f"• {C.PAYMENT_METHODS.get(p['method'] or '', '-')}: {_m(p['revenue'])} ({p['bills']} บิล)" for p in s["payment"]]
     if s["top"]:
         lines += ["", "🏆 ขายดี"] + [f"{i}. {t['name']} × {t['qty']}" for i, t in enumerate(s["top"], 1)]
+    if s.get("negative_stock"):
+        lines += ["", f"🔴 สต็อกติดลบ {len(s['negative_stock'])} รายการ (ควรตรวจนับ)"] + [
+            f"• {p['name']} {qty(p['qty'])}" for p in s["negative_stock"][:8]]
     if s["low_stock"]:
         lines += ["", f"📦 ใกล้หมด {len(s['low_stock'])} รายการ"] + [
             f"• {p['name']} เหลือ {qty(p['qty'])}" for p in s["low_stock"][:8]]
@@ -103,8 +107,11 @@ def stock_text() -> str:
     from app.models import product, stock_count
 
     low = product.low_stock()
+    negative = product.negative_stock()
     due = stock_count.due_products()
     lines = ["📦 สต็อก"]
+    if negative:
+        lines += [f"🔴 ติดลบ {len(negative)} รายการ (ควรตรวจนับ):"] + [f"• {p.name} {qty(p.stock_qty)}" for p in negative[:10]]
     lines += ([f"ใกล้หมด {len(low)} รายการ:"] + [f"• {p.name} เหลือ {qty(p.stock_qty)} (ขั้นต่ำ {qty(p.min_stock)})"
                                                 for p in low[:15]]) if low else ["ไม่มีสินค้าใกล้หมด ✅"]
     if due:
