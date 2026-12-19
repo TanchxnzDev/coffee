@@ -1,0 +1,18 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# ไฟล์ที่แอปสร้างตอนรัน (ข้อมูลร้าน ไม่ควรเข้า git)
+config.ini
+config.ini.broken-*
+logs/
+backups/
+images/
+receipts/
+exports/
+cache/
+
+# PyInstaller
+dist/
+build/work/
