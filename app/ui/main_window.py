@@ -56,6 +56,9 @@ class MainWindow(tb.Frame):
         self.screens: dict[str, BaseScreen] = {}
         self.current_key: str | None = None
         self.customer_display: Any = None
+        self.locked = False
+        self._lock_overlay: Any = None
+        self.on_check_update: Callable[[], None] = lambda: None
 
         self.columnconfigure(0, weight=1)
         self.rowconfigure(0, weight=1)
@@ -72,6 +75,9 @@ class MainWindow(tb.Frame):
         self.after(300, self._poll_db)
         self.after(1000, self._tick)
         self.after(800, self._refresh_alerts)
+        from app.ui.lock_screen import IdleWatcher
+
+        self.idle = IdleWatcher(self)
 
     # ------------------------------------------------------------ menubar
     def allowed(self, key: str) -> bool:
@@ -86,6 +92,7 @@ class MainWindow(tb.Frame):
         if self.user.is_admin:
             m_file.add_command(label="สำรองข้อมูล...", command=lambda: self._settings_tab(3))
             m_file.add_separator()
+        m_file.add_command(label="ล็อกหน้าจอ", accelerator="Ctrl+L", command=lambda: self.lock(auto=False))
         m_file.add_command(label="ออกจากระบบ", command=self.logout)
         m_file.add_command(label="ปิดร้าน (สรุปยอด + สำรองข้อมูล)", command=lambda: self.on_exit(True))
         m_file.add_command(label="ออกจากโปรแกรม", command=lambda: self.on_exit(False))
@@ -134,6 +141,7 @@ class MainWindow(tb.Frame):
 
         m_help = tk.Menu(mb, tearoff=False)
         m_help.add_command(label="คีย์ลัด", command=lambda: show_info(self, SHORTCUTS_TEXT, "คีย์ลัด"))
+        m_help.add_command(label="ตรวจหาอัปเดต", command=lambda: self.on_check_update())
         m_help.add_command(label="เกี่ยวกับโปรแกรม",
                            command=lambda: show_info(self, f"{C.APP_NAME} v{C.APP_VERSION}\n{self.cfg.shop.name}",
                                                      "เกี่ยวกับ"))
@@ -158,6 +166,11 @@ class MainWindow(tb.Frame):
         self.clock_label.pack(side="right")
         tb.Label(bar, text=f"👤 {self.user.display_name} ({C.ROLES[self.user.role]})", font=FONTS.small,
                  bootstyle="inverse-dark").pack(side="right", padx=C.PAD_L)
+        from app import station
+
+        if station.current_name():
+            tb.Label(bar, text=f"🖳 {station.current_name()}", font=FONTS.small,
+                     bootstyle="inverse-dark").pack(side="right")
         self._render_display_status()
 
     # ------------------------------------------------------------ navigation
@@ -234,8 +247,38 @@ class MainWindow(tb.Frame):
                 return
         self.on_logout()
 
+    # ------------------------------------------------------------ lock
+    def lock(self, auto: bool = False) -> None:
+        if self.locked:
+            return
+        from app.models import setting
+        from app.ui.lock_screen import LockOverlay
+
+        self.locked = True
+        try:
+            self.winfo_toplevel().configure(menu="")   # ซ่อนเมนูบาร์ระหว่างล็อก
+        except tk.TclError:
+            pass
+        self._lock_overlay = LockOverlay(self, auto)
+        setting.audit(self.user.id, "lock_auto" if auto else "lock")
+
+    def unlock(self) -> None:
+        if self._lock_overlay is not None:
+            self._lock_overlay.destroy()
+            self._lock_overlay = None
+        self.locked = False
+        self.idle.touch()
+        try:
+            self.winfo_toplevel().configure(menu=self.menubar)
+        except tk.TclError:
+            pass
+        cur = self.current
+        if cur is not None and hasattr(cur, "focus_scan"):
+            cur.focus_scan()  # type: ignore[attr-defined]
+
     def teardown(self) -> None:
         """เรียกก่อนทำลายหน้าต่างหลัก (logout): ปลดคีย์ลัด, เมนูบาร์, จอลูกค้า"""
+        self.idle.stop()
         self.unbind_all_keys()
         self.close_customer_display()
         try:
@@ -292,9 +335,10 @@ class MainWindow(tb.Frame):
         top = self.winfo_toplevel()
         self._bindings: list[tuple[str, str]] = []
         for i, (key, *_rest) in enumerate(NAV_ITEMS, start=1):
-            self._bind(top, f"<Control-Key-{i}>", lambda e, k=key: (self.show(k), "break")[1])
+            self._bind(top, f"<Control-Key-{i}>", lambda e, k=key: None if self.locked else (self.show(k), "break")[1])
         self._bind(top, "<Escape>", self._on_escape)
-        self._bind(top, "<F11>", lambda e: (self.toggle_customer_display(), "break")[1])
+        self._bind(top, "<F11>", lambda e: None if self.locked else (self.toggle_customer_display(), "break")[1])
+        self._bind(top, "<Control-l>", lambda e: (self.lock(auto=False), "break")[1])
 
     def _bind(self, widget: tk.Misc, seq: str, fn: Callable[[tk.Event], object]) -> None:
         funcid = widget.bind(seq, fn, add="+")
@@ -313,7 +357,7 @@ class MainWindow(tb.Frame):
 
     def _on_escape(self, event: tk.Event) -> None:
         # Esc ใน dialog ถูกจัดการโดย dialog เอง (ไม่ใช่ toplevel หลัก)
-        if event.widget.winfo_toplevel() is not self.winfo_toplevel():
+        if self.locked or event.widget.winfo_toplevel() is not self.winfo_toplevel():
             return
         cur = self.current
         if cur is not None and cur.on_escape():

@@ -31,7 +31,9 @@ def audit(user_id: int | None, action: str, detail: dict[str, Any] | str = "") -
     """บันทึกว่าใครทำอะไร (void บิล, ปรับสต็อก, กู้คืนข้อมูล ...) — ห้ามทำให้งานหลักพังถ้าบันทึกไม่ได้"""
     text = json.dumps(detail, ensure_ascii=False, default=str) if isinstance(detail, dict) else detail
     try:
-        get_db().execute("INSERT INTO audit_log (user_id, action, detail) VALUES (%s,%s,%s)",
-                         (user_id, action, text))
+        from app import station
+
+        get_db().execute("INSERT INTO audit_log (user_id, station_id, action, detail) VALUES (%s,%s,%s,%s)",
+                         (user_id, station.current_id(), action, text))
     except Exception:
         log.warning("audit log failed: %s %s", action, text, exc_info=True)

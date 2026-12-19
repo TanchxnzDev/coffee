@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS orders (
     id              INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     branch_id       INT UNSIGNED NOT NULL DEFAULT 1,
+    station_id      INT UNSIGNED NULL,
     order_no        VARCHAR(20) NOT NULL,
     user_id         INT UNSIGNED NULL,
     total           DECIMAL(10,2) NOT NULL DEFAULT 0,
@@ -120,6 +121,7 @@ CREATE TABLE IF NOT EXISTS settings (
 CREATE TABLE IF NOT EXISTS audit_log (
     id          INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     user_id     INT UNSIGNED NULL,
+    station_id  INT UNSIGNED NULL,
     action      VARCHAR(50) NOT NULL,
     detail      TEXT NULL,
     created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -193,4 +195,20 @@ CREATE TABLE IF NOT EXISTS ai_usage (
     output_tokens  INT NOT NULL DEFAULT 0,
     created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     KEY ix_ai_usage (plugin_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
+-- เครื่อง/จุดขาย (schema v3) — เผื่อใช้หลายเครื่องต่อ DB เดียว (ยังไม่มีหน้าจอจัดการ)
+-- device_id สร้างอัตโนมัติครั้งแรกและเก็บใน config.ini ของแต่ละเครื่อง
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS stations (
+    id            INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    branch_id     INT UNSIGNED NOT NULL DEFAULT 1,
+    device_id     VARCHAR(64) NOT NULL,
+    station_name  VARCHAR(100) NOT NULL,
+    hostname      VARCHAR(100) NULL,
+    app_version   VARCHAR(20) NULL,
+    first_seen    DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_seen     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_stations_device (device_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

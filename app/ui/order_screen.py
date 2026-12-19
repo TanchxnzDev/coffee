@@ -173,7 +173,7 @@ class OrderScreen(BaseScreen):
 
     def _active(self, event: tk.Event) -> bool:
         try:
-            return (self.app.current_key == "order" and self.winfo_ismapped()
+            return (self.app.current_key == "order" and not self.app.locked and self.winfo_ismapped()
                     and event.widget.winfo_toplevel() is self.winfo_toplevel())
         except (tk.TclError, AttributeError):
             return False

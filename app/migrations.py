@@ -37,8 +37,17 @@ def _v2(cur: Any) -> None:
                     " ENUM('receive','use','adjust','sell','void','count') NOT NULL")
 
 
+def _v3(cur: Any) -> None:
+    """เครื่อง/จุดขาย: orders.station_id + audit_log.station_id (ตาราง stations มาจาก schema.sql)"""
+    if _column_type(cur, "orders", "station_id") is None:
+        cur.execute("ALTER TABLE orders ADD COLUMN station_id INT UNSIGNED NULL AFTER branch_id")
+    if _column_type(cur, "audit_log", "station_id") is None:
+        cur.execute("ALTER TABLE audit_log ADD COLUMN station_id INT UNSIGNED NULL AFTER user_id")
+
+
 MIGRATIONS: list[tuple[int, Callable[[Any], None]]] = [
     (2, _v2),
+    (3, _v3),
 ]
 LATEST = max(v for v, _ in MIGRATIONS)
 

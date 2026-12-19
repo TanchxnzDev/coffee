@@ -13,6 +13,7 @@ from typing import Any
 
 from app.database import get_db
 from app.errors import NotFoundError, ValidationError
+from app import station
 from app.models import setting
 from app.models.payment import Payment
 from app.models.stock import apply_movement
@@ -108,9 +109,10 @@ def save_order(cart: Cart, user_id: int | None, status: str, payment: Payment | 
         else:
             order_no = _next_order_no(cur, now.date())
             cur.execute(
-                "INSERT INTO orders (order_no, user_id, total, discount, grand_total, payment_method, received,"
-                " change_amount, status, note, created_at, completed_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                (order_no, user_id, total, discount, grand, payment.method if payment else None,
+                "INSERT INTO orders (order_no, station_id, user_id, total, discount, grand_total, payment_method,"
+                " received, change_amount, status, note, created_at, completed_at)"
+                " VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                (order_no, station.current_id(), user_id, total, discount, grand, payment.method if payment else None,
                  payment.received if payment else 0, payment.change if payment else 0, status, note or None,
                  now, now if status == "completed" else None))
             order_id = cur.lastrowid

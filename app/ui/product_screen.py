@@ -56,7 +56,7 @@ class ProductScreen(BaseScreen):
 
     def bind_all_local(self, seq: str, fn: object) -> None:
         top = self.winfo_toplevel()
-        top.bind(seq, lambda e: (fn(), "break")[1] if self.app.current_key == "products"  # type: ignore[operator]
+        top.bind(seq, lambda e: (fn(), "break")[1] if self.app.current_key == "products" and not self.app.locked  # type: ignore[operator]
                  and e.widget.winfo_toplevel() is top else None, add="+")
 
     # ------------------------------------------------------------ list side

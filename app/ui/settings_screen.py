@@ -162,7 +162,42 @@ class SettingsScreen(BaseScreen):
         tb.Label(f, text="หลังแก้ไขการเชื่อมต่อ ต้องปิดแล้วเปิดโปรแกรมใหม่\n"
                          "รหัสผ่านฐานข้อมูลเก็บใน Windows Credential Manager (ไม่อยู่ใน config.ini)",
                  font=FONTS.small, foreground=C.COLOR_MUTED, justify="left").pack(anchor="w")
+
+        from app import station
+
+        st = tb.Labelframe(f, text="เครื่องนี้ (จุดขาย)", padding=C.PAD_S)
+        st.pack(fill="x", pady=(C.PAD_L, 0))
+        self.station_name = tk.StringVar(value=station.current_name())
+        tb.Label(st, text="ชื่อเครื่อง").pack(side="left")
+        tb.Entry(st, textvariable=self.station_name, width=24).pack(side="left", padx=C.PAD_S)
+        tb.Button(st, text="บันทึก", bootstyle="success-outline", command=self.save_station).pack(side="left")
+        tb.Label(st, text=f"รหัสเครื่อง {self.cfg.app.device_id[:8] or '-'}… • แสดงในบิล/บันทึกการใช้งาน เมื่อใช้หลายเครื่อง",
+                 font=FONTS.small, foreground=C.COLOR_MUTED).pack(side="left", padx=C.PAD_M)
+
+        up = tb.Labelframe(f, text="อัปเดตโปรแกรมผ่านโฟลเดอร์แชร์ในร้าน", padding=C.PAD_S)
+        up.pack(fill="x", pady=(C.PAD_M, 0))
+        self.update_dir = tk.StringVar(value=self.cfg.app.update_dir)
+        row = tb.Frame(up)
+        row.pack(fill="x")
+        tb.Entry(row, textvariable=self.update_dir).pack(side="left", fill="x", expand=True)
+        tb.Button(row, text="เลือก...", bootstyle="dark-outline",
+                  command=lambda: self._browse_dir(self.update_dir)).pack(side="left", padx=4)
+        tb.Button(row, text="บันทึก", bootstyle="success-outline", command=self.save_update_dir).pack(side="left")
+        tb.Label(up, text="วาง latest.json + ตัวติดตั้งเวอร์ชันใหม่ในโฟลเดอร์นี้ (เช่น \\\\POS-SERVER\\CoffeePOS-Update) "
+                          "ทุกเครื่องจะถามให้อัปเดตตอนเปิดโปรแกรม — ว่าง = ไม่เช็ก",
+                 font=FONTS.small, foreground=C.COLOR_MUTED, wraplength=900, justify="left").pack(anchor="w")
         return f
+
+    def save_station(self) -> None:
+        from app import station
+
+        if try_run(self, station.rename, self.station_name.get()):
+            self.app.set_message("🖳 บันทึกชื่อเครื่องแล้ว (แสดงที่แถบล่างเมื่อเข้าสู่ระบบใหม่)")
+
+    def save_update_dir(self) -> None:
+        self.cfg.app.update_dir = self.update_dir.get().strip()
+        if try_run(self, self.cfg.save):
+            self.app.set_message("💾 บันทึกโฟลเดอร์อัปเดตแล้ว — ตรวจได้ที่ ช่วยเหลือ → ตรวจหาอัปเดต")
 
     def _render_db_info(self) -> None:
         d = self.cfg.database
@@ -445,9 +480,31 @@ class SettingsScreen(BaseScreen):
             tb.Button(side, text=text, bootstyle=style, command=cmd, width=22).pack(fill="x", pady=3)
         tb.Label(side, text="ผู้ดูแล: ใช้ได้ทุกหน้า\nพนักงาน: ขาย + สต็อก", font=FONTS.small,
                  foreground=C.COLOR_MUTED, justify="left").pack(anchor="w", pady=C.PAD_M)
+        lock = tb.Labelframe(side, text="ล็อกหน้าจออัตโนมัติ", padding=C.PAD_S)
+        lock.pack(fill="x", pady=(C.PAD_S, 0))
+        self.lock_minutes = tk.StringVar(value=str(self.cfg.app.auto_lock_minutes))
+        row = tb.Frame(lock)
+        row.pack(fill="x")
+        tb.Entry(row, textvariable=self.lock_minutes, width=5).pack(side="left")
+        tb.Label(row, text="นาที (0 = ปิด)").pack(side="left", padx=4)
+        tb.Button(lock, text="บันทึก", bootstyle="success-outline", command=self.save_lock).pack(fill="x", pady=(4, 0))
+        tb.Label(lock, text="ล็อกเองได้ที่ ไฟล์ → ล็อกหน้าจอ (Ctrl+L)", font=FONTS.small,
+                 foreground=C.COLOR_MUTED).pack(anchor="w")
         self.user_tree.bind("<Double-1>", lambda e: self.edit_user())
         self.users: list[User] = []
         return f
+
+    def save_lock(self) -> None:
+        try:
+            minutes = int(self.lock_minutes.get())
+            if not 0 <= minutes <= 240:
+                raise ValueError
+        except ValueError:
+            show_error(self, "ใส่จำนวนนาที 0-240 (0 = ไม่ล็อกอัตโนมัติ)")
+            return
+        self.cfg.app.auto_lock_minutes = minutes
+        if try_run(self, self.cfg.save):
+            self.app.set_message(f"🔒 ล็อกอัตโนมัติ: {'ปิด' if minutes == 0 else f'{minutes} นาที'}")
 
     def refresh_users(self) -> None:
         users = guard(self, user_model.list_all)

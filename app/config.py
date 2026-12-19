@@ -46,6 +46,9 @@ class AppPrefs:
     sound_volume: int = 80            # 0-100
     print_receipt: bool = False       # พิมพ์ใบเสร็จอัตโนมัติหลังชำระเงิน
     receipt_width: int = 32           # ตัวอักษรต่อบรรทัด (58mm≈32, 80mm≈42)
+    auto_lock_minutes: int = 15       # ล็อกหน้าจอเมื่อไม่ได้ใช้งาน (0 = ปิด)
+    device_id: str = ""               # รหัสเครื่องนี้ (สร้างอัตโนมัติครั้งแรก) ใช้กับตาราง stations
+    update_dir: str = ""              # โฟลเดอร์แชร์ในร้านที่วางตัวติดตั้งเวอร์ชันใหม่ (ว่าง = ไม่เช็ก)
 
 
 @dataclass

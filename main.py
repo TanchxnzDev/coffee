@@ -17,13 +17,14 @@ from app import constants as C
 from app.config import AppConfig
 from app.database import get_db, init_db
 from app.errors import AppError, DBConnectionError, friendly_message
+from app import migrations, station
 from app.models import seed, setting
 from app.models import user as user_model
 from app.models.user import User
 from app.plugins.manager import get_manager, init_manager
 from app.services import sound as sound_service
 from app.services.events import hub
-from app.ui.common import Dispatcher, ModalDialog, ask_yes_no, run_async, show_error, show_warning
+from app.ui.common import Dispatcher, ModalDialog, ask_yes_no, run_async, show_error, show_info, show_warning
 from app.ui.db_settings_dialog import DbSettingsDialog
 from app.ui.login_window import LoginFrame
 from app.ui.main_window import MainWindow
@@ -65,6 +66,7 @@ class App:
                 init_db(self.cfg.database, self.cfg.get_db_password())
                 get_db().init_schema()
                 seed.seed_if_empty()
+                station.register(self.cfg)
                 break
             except (DBConnectionError, ValueError) as exc:
                 message = exc.message if isinstance(exc, AppError) else str(exc)
@@ -76,8 +78,16 @@ class App:
             if not ask_yes_no(self.root, f"{message}\n\nลองเชื่อมต่อใหม่อีกครั้ง?", yes="ลองใหม่", no="ออกจากโปรแกรม"):
                 self.root.destroy()
                 return
+        versions = station.check_versions(migrations.LATEST)
+        if versions.block:
+            show_error(self.root, versions.block, "ต้องอัปเดตโปรแกรม")
+            self.root.destroy()
+            return
         self.start_plugins()
         self.show_login()
+        if versions.warn:
+            self.root.after(500, lambda: show_warning(self.root, versions.warn, "มีเวอร์ชันใหม่"))
+        self.root.after(1500, self.check_update)
 
     def start_plugins(self) -> None:
         """ปลั๊กอินพังต้องไม่ทำให้เปิดโปรแกรมไม่ได้"""
@@ -101,6 +111,7 @@ class App:
         log.info("Login: %s (%s)", user.username, user.role)
         setting.audit(user.id, "login")
         self.main = MainWindow(self.root, self.cfg, user, self.logout, self.exit)
+        self.main.on_check_update = lambda: self.check_update(manual=True)
         self._set_view(self.main)
         if default_password:
             self.root.after(300, lambda: show_warning(
@@ -111,6 +122,55 @@ class App:
             setting.audit(self.main.user.id, "logout")
             self.main.teardown()
         self.show_login()
+
+    # ------------------------------------------------------------ update
+    def check_update(self, manual: bool = False) -> None:
+        """เช็กโฟลเดอร์อัปเดตในร้าน (ตั้งที่ ตั้งค่า → ฐานข้อมูล) — มีเวอร์ชันใหม่ → สำรองข้อมูล → เปิดตัวติดตั้ง"""
+        from app.utils import updates
+
+        info = updates.check(self.cfg.app.update_dir)
+        if info is None:
+            if manual:
+                text = ("ยังไม่ได้ตั้งโฟลเดอร์อัปเดต (ตั้งค่า → ฐานข้อมูล)" if not self.cfg.app.update_dir
+                        else f"ใช้เวอร์ชันล่าสุดอยู่แล้ว ({C.APP_VERSION})")
+                show_info(self.root, text, "ตรวจหาอัปเดต")
+            return
+        if self.main is not None and getattr(self.main.screens.get("order"), "has_open_cart", lambda: False)():
+            if not info.force and not manual:
+                return  # กำลังขายอยู่ ไม่ขัดจังหวะ — เช็กใหม่ตอนเปิดครั้งหน้า
+        msg = (f"มีเวอร์ชันใหม่ {info.version} (เครื่องนี้ {C.APP_VERSION})\n\n{info.notes}\n\n"
+               "ระบบจะสำรองข้อมูลก่อน แล้วเปิดตัวติดตั้ง และปิดโปรแกรมนี้")
+        if info.force:
+            if not ask_yes_no(self.root, msg + "\n\n(เวอร์ชันนี้จำเป็นต้องอัปเดต)", "ต้องอัปเดต",
+                              yes="อัปเดตตอนนี้", no="ปิดโปรแกรม"):
+                self._quit()
+                return
+        elif not ask_yes_no(self.root, msg, "มีเวอร์ชันใหม่", yes="อัปเดตตอนนี้", no="ไว้ทีหลัง"):
+            return
+        self._run_update(info)
+
+    def _run_update(self, info: object) -> None:
+        import os
+
+        dlg = ModalDialog(self.root, "อัปเดตโปรแกรม")
+        tb.Label(dlg.body, text="⏳ กำลังสำรองข้อมูลก่อนอัปเดต...", font=FONTS.large).pack(padx=C.PAD_L, pady=C.PAD_L)
+        dlg.protocol("WM_DELETE_WINDOW", lambda: None)
+
+        def done(_: object) -> None:
+            try:
+                os.startfile(str(info.installer))  # type: ignore[attr-defined]
+            except OSError as exc:
+                dlg.destroy()
+                show_error(self.root, f"เปิดตัวติดตั้งไม่ได้\n{exc}")
+                return
+            self._quit()
+
+        def fail(exc: BaseException) -> None:
+            dlg.destroy()
+            show_error(self.root, exc, "สำรองข้อมูลก่อนอัปเดตไม่สำเร็จ — ยกเลิกการอัปเดต")
+
+        self.root.after(100, lambda: run_async(lambda: backup.backup_now(self.cfg, "before_update"), done, fail))
+        dlg.show()
 
     # ------------------------------------------------------------ exit / ปิดร้าน
     def exit(self, close_day: bool = False) -> None:
