@@ -1,4 +1,7 @@
-"""หน้าเข้าสู่ระบบ"""
+"""หน้าเข้าสู่ระบบ + บังคับเปลี่ยนรหัสผ่าน (รหัสเริ่มต้น / รหัสที่ผู้ดูแลตั้งให้ / รหัสเดาง่าย)
+
+ตรวจรหัสผ่านใน thread เบื้องหลัง (PBKDF2 600,000 รอบ ใช้ ~0.5 วินาที) หน้าจอไม่ค้าง
+"""
 from __future__ import annotations
 
 import tkinter as tk
@@ -10,7 +13,8 @@ from app import constants as C
 from app.config import AppConfig
 from app.models import user as user_model
 from app.models.user import User
-from app.ui.common import guard
+from app.models import setting
+from app.ui.common import ModalDialog, run_async, try_run
 from app.ui.theme import FONTS, big
 
 
@@ -42,7 +46,7 @@ class LoginFrame(tb.Frame):
                   command=self.winfo_toplevel().destroy).pack(pady=(C.PAD_S, 0))
         if first_run:
             tb.Label(box, text=f"ใช้ครั้งแรก: ผู้ใช้ {user_model.DEFAULT_ADMIN_USER} / รหัส "
-                               f"{user_model.DEFAULT_ADMIN_PASSWORD} (เปลี่ยนรหัสได้ที่หน้าตั้งค่า)",
+                               f"{user_model.DEFAULT_ADMIN_PASSWORD} (ระบบจะให้ตั้งรหัสใหม่ทันที)",
                      font=FONTS.small, bootstyle="info").pack(pady=(C.PAD_M, 0))
 
         self.e_user.bind("<Return>", lambda e: self.e_pass.focus_set())
@@ -54,11 +58,77 @@ class LoginFrame(tb.Frame):
         if not name or not pw:
             self.err.configure(text="กรอกชื่อผู้ใช้และรหัสผ่าน")
             return
-        u = guard(self, user_model.authenticate, name, pw)
-        if u is None:
-            self.err.configure(text="ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง")
-            self.password.set("")
-            self.e_pass.focus_set()
+        if getattr(self, "_busy", False):
             return
-        is_default_pw = name == user_model.DEFAULT_ADMIN_USER and pw == user_model.DEFAULT_ADMIN_PASSWORD
-        self.on_login(u, is_default_pw)
+        self._busy = True
+        self.err.configure(text="⏳ กำลังตรวจสอบ...", bootstyle="info")
+
+        def done(u: User | None) -> None:
+            self._busy = False
+            if not self.winfo_exists():
+                return
+            if u is None:
+                self.err.configure(text="ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง", bootstyle="danger")
+                setting.audit(None, "login_failed", {"username": name})
+                self.password.set("")
+                self.e_pass.focus_set()
+                return
+            self.err.configure(text="")
+            if u.must_change_password and not ChangePasswordDialog(self, u, forced=True).show():
+                self.password.set("")
+                self.e_pass.focus_set()
+                return
+            self.on_login(u, False)
+
+        def fail(exc: BaseException) -> None:
+            self._busy = False
+            from app.errors import friendly_message
+            self.err.configure(text=friendly_message(exc), bootstyle="danger")
+
+        run_async(lambda: user_model.authenticate(name, pw), done, fail)
+
+
+class ChangePasswordDialog(ModalDialog):
+    """ตั้งรหัสผ่านใหม่ของตัวเอง — forced=True: ต้องเปลี่ยนก่อนเข้าใช้งาน (ยกเลิก = กลับหน้า login)"""
+
+    def __init__(self, parent: tk.Misc, user: User, forced: bool = False) -> None:
+        super().__init__(parent, "ตั้งรหัสผ่านใหม่", padding=C.PAD_L)
+        self.user = user
+        tb.Label(self.body, text="🔑 ตั้งรหัสผ่านใหม่", font=FONTS.title).pack(anchor="w")
+        if forced:
+            tb.Label(self.body, text=f"บัญชี {user.username} ใช้รหัสผ่านเริ่มต้น / รหัสที่ผู้ดูแลตั้งให้ / รหัสที่เดาง่าย\n"
+                                     "ซึ่งคนอื่นอาจรู้ — ต้องตั้งรหัสใหม่ก่อนเข้าใช้งาน เพื่อป้องกันคนอื่นเข้าระบบแทนคุณ",
+                     font=FONTS.body, foreground=C.COLOR_MUTED, justify="left").pack(anchor="w", pady=(0, C.PAD_M))
+        self.v1, self.v2 = tk.StringVar(), tk.StringVar()
+        tb.Label(self.body, text=f"รหัสผ่านใหม่ (อย่างน้อย {user_model.MIN_PASSWORD_LENGTH} ตัว)").pack(anchor="w")
+        e1 = tb.Entry(self.body, textvariable=self.v1, show="•", font=FONTS.large, width=24)
+        e1.pack(fill="x")
+        tb.Label(self.body, text="พิมพ์รหัสผ่านใหม่อีกครั้ง").pack(anchor="w", pady=(C.PAD_S, 0))
+        e2 = tb.Entry(self.body, textvariable=self.v2, show="•", font=FONTS.large, width=24)
+        e2.pack(fill="x")
+        self.err = tb.Label(self.body, text="", bootstyle="danger", wraplength=420, justify="left")
+        self.err.pack(anchor="w")
+        bar = tb.Frame(self.body)
+        bar.pack(fill="x", pady=(C.PAD_M, 0))
+        tb.Button(bar, text="กลับหน้าเข้าสู่ระบบ" if forced else "ยกเลิก", bootstyle="light",
+                  command=self.cancel).pack(side="right")
+        tb.Button(bar, text="บันทึกรหัสใหม่ (Enter)", bootstyle="success", command=self.submit).pack(
+            side="right", padx=C.PAD_S)
+        e1.bind("<Return>", lambda e: e2.focus_set())
+        e2.bind("<Return>", lambda e: self.submit())
+        self.after(50, e1.focus_set)
+
+    def submit(self) -> None:
+        if self.v1.get() != self.v2.get():
+            self.err.configure(text="รหัสผ่านทั้งสองช่องไม่ตรงกัน")
+            return
+        try:
+            user_model.validate_new_password(self.v1.get(), self.user.username)
+        except Exception as exc:
+            from app.errors import friendly_message
+            self.err.configure(text=friendly_message(exc))
+            return
+        if not try_run(self, user_model.change_own_password, self.user, self.v1.get()):
+            return
+        setting.audit(self.user.id, "password_changed", {"user": self.user.username})
+        self.ok(True)

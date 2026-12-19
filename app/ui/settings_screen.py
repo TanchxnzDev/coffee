@@ -536,9 +536,10 @@ class SettingsScreen(BaseScreen):
         if not u or u.id is None:
             return
         pw = ask_text(self, "ตั้งรหัสผ่านใหม่", f"รหัสผ่านใหม่ของ {u.username}", show="•")
-        if pw and try_run(self, user_model.set_password, u.id, pw):
+        if pw and try_run(self, user_model.set_password, u.id, pw, u.id != self.app.user.id):
             setting.audit(self.app.user.id, "reset_password", {"user": u.username})
-            show_success(self, f"ตั้งรหัสผ่านใหม่ให้ {u.username} แล้ว")
+            show_success(self, f"ตั้งรหัสผ่านใหม่ให้ {u.username} แล้ว\n"
+                               "เจ้าของบัญชีจะถูกบังคับให้ตั้งรหัสของตัวเองตอนเข้าสู่ระบบครั้งถัดไป")
 
     def change_my_password(self) -> None:
         me = self.app.user
@@ -548,14 +549,9 @@ class SettingsScreen(BaseScreen):
         if guard(self, user_model.authenticate, me.username, old) is None:
             show_error(self, "รหัสผ่านปัจจุบันไม่ถูกต้อง")
             return
-        new = ask_text(self, "เปลี่ยนรหัสผ่าน", "รหัสผ่านใหม่ (อย่างน้อย 4 ตัว)", show="•")
-        if not new:
-            return
-        again = ask_text(self, "เปลี่ยนรหัสผ่าน", "พิมพ์รหัสผ่านใหม่อีกครั้ง", show="•")
-        if new != again:
-            show_error(self, "รหัสผ่านใหม่ทั้งสองช่องไม่ตรงกัน")
-            return
-        if me.id is not None and try_run(self, user_model.set_password, me.id, new):
+        from app.ui.login_window import ChangePasswordDialog
+
+        if ChangePasswordDialog(self, me).show():
             show_success(self, "เปลี่ยนรหัสผ่านแล้ว")
 
 
@@ -589,7 +585,8 @@ class UserDialog(ModalDialog):
     def save(self) -> None:
         role = next(k for k, v in C.ROLES.items() if v == self.v_role.get())
         u = User(id=self.user.id if self.user else None, username=self.v_user.get(), full_name=self.v_name.get(),
-                 role=role, is_active=self.v_active.get())
+                 role=role, is_active=self.v_active.get(),
+                 must_change_password=self.user is None)  # ผู้ใช้ใหม่ต้องตั้งรหัสของตัวเองตอน login ครั้งแรก
         try:
             user_model.save(u, self.v_pw.get() if self.user is None else None)
         except Exception as exc:

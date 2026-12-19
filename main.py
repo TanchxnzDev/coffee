@@ -101,8 +101,8 @@ class App:
         self.main = None
         first_run = False
         try:
-            first_run = len(user_model.list_all()) == 1 and user_model.authenticate(
-                user_model.DEFAULT_ADMIN_USER, user_model.DEFAULT_ADMIN_PASSWORD) is not None
+            users = user_model.list_all()   # ไม่ตรวจรหัสตรงนี้ (ช้า) — ดูจากธงบังคับเปลี่ยนรหัสแทน
+            first_run = len(users) == 1 and users[0].must_change_password
         except Exception:
             pass
         self._set_view(LoginFrame(self.root, self.cfg, self.on_login, first_run))
@@ -113,9 +113,6 @@ class App:
         self.main = MainWindow(self.root, self.cfg, user, self.logout, self.exit)
         self.main.on_check_update = lambda: self.check_update(manual=True)
         self._set_view(self.main)
-        if default_password:
-            self.root.after(300, lambda: show_warning(
-                self.root, "คุณกำลังใช้รหัสผ่านเริ่มต้น\nกรุณาเปลี่ยนรหัสผ่านที่ ตั้งค่า → ผู้ใช้และสิทธิ์"))
 
     def logout(self) -> None:
         if self.main is not None:

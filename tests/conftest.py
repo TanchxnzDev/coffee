@@ -30,6 +30,14 @@ def _cfg() -> tuple[DatabaseConfig, str]:
     return cfg, os.getenv("POS_TEST_PASSWORD", "")
 
 
+@pytest.fixture(autouse=True)
+def fast_password_hash(monkeypatch):
+    """test สร้าง/ตรวจรหัสบ่อย → ลดรอบ PBKDF2 ให้เร็ว (โค้ดจริงใช้ 600,000 รอบ)"""
+    from app.models import user
+
+    monkeypatch.setattr(user, "PBKDF2_ITERATIONS", 1000)
+
+
 @pytest.fixture(scope="session")
 def db_cfg() -> tuple[DatabaseConfig, str]:
     return _cfg()

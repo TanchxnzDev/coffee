@@ -83,12 +83,22 @@ class LockOverlay(tb.Frame):
         self.after(50, self.entry.focus_set)
 
     def unlock(self) -> None:
+        """ตรวจรหัสใน thread เบื้องหลัง (~0.5 วินาที) — ใช้ check_unlock() ตรง ๆ ได้ใน test"""
+        from app.ui.common import run_async
+
         u = self.win.user
-        try:
-            ok = user_model.authenticate(u.username, self.pw.get()) is not None
-        except Exception:
-            self.err.configure(text="ตรวจรหัสผ่านไม่ได้ (ฐานข้อมูลขาดการเชื่อมต่อ?)")
+        pw = self.pw.get()
+        self.err.configure(text="⏳ กำลังตรวจสอบ...")
+        run_async(lambda: user_model.authenticate(u.username, pw) is not None, self._result,
+                  lambda e: self.err.configure(text="ตรวจรหัสผ่านไม่ได้ (ฐานข้อมูลขาดการเชื่อมต่อ?)"))
+
+    def check_unlock(self) -> None:
+        self._result(user_model.authenticate(self.win.user.username, self.pw.get()) is not None)
+
+    def _result(self, ok: bool) -> None:
+        if not self.winfo_exists():
             return
+        u = self.win.user
         if not ok:
             self.pw.set("")
             self.err.configure(text="รหัสผ่านไม่ถูกต้อง")

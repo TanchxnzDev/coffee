@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash  VARCHAR(255) NOT NULL,
     role           ENUM('admin','staff') NOT NULL DEFAULT 'staff',
     is_active      TINYINT(1) NOT NULL DEFAULT 1,
+    must_change_password TINYINT(1) NOT NULL DEFAULT 0,
     created_at     DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE KEY uq_users_username (username)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -69,6 +70,7 @@ CREATE TABLE IF NOT EXISTS orders (
     received        DECIMAL(10,2) NOT NULL DEFAULT 0,
     change_amount   DECIMAL(10,2) NOT NULL DEFAULT 0,
     status          ENUM('completed','voided','held') NOT NULL,
+    business_date   DATE NULL,
     note            VARCHAR(255) NULL,
     created_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     completed_at    DATETIME NULL,
@@ -78,6 +80,7 @@ CREATE TABLE IF NOT EXISTS orders (
     UNIQUE KEY uq_orders_no (order_no),
     KEY ix_orders_status_created (status, created_at),
     KEY ix_orders_completed (completed_at),
+    KEY ix_orders_business_date (business_date, status),
     CONSTRAINT fk_orders_user FOREIGN KEY (user_id) REFERENCES users (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

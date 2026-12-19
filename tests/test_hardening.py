@@ -57,7 +57,7 @@ def test_migration_v3_adds_station_columns(db):
     db.execute("ALTER TABLE audit_log DROP COLUMN station_id")
     setting.set("schema_version", "2")
     db.init_schema()
-    assert setting.get("schema_version") == "3"
+    assert setting.get("schema_version") == str(migrations.LATEST)
     assert db.scalar("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE()"
                      " AND COLUMN_NAME='station_id' AND TABLE_NAME IN ('orders','audit_log')") == 2
 
@@ -76,3 +76,49 @@ def test_update_check(tmp_path: Path):
     assert updates.check(str(tmp_path)) is None                       # เวอร์ชันเท่ากัน = ไม่ต้องอัปเดต
     assert station.parse_version("1.10.0") > station.parse_version("1.9.3")
     _ = Decimal
+
+
+# ------------------------------------------------------------------ 1.2.0: รหัสผ่าน
+def test_default_admin_must_change_and_weak_passwords_rejected(db):
+    from app.errors import ValidationError
+    from app.models import user
+
+    admin = user.authenticate("admin", "admin")
+    assert admin and admin.must_change_password
+    with pytest.raises(ValidationError):
+        user.change_own_password(admin, "1234")
+    with pytest.raises(ValidationError):
+        user.change_own_password(admin, "admin")
+    user.change_own_password(admin, "Latte#2026")
+    again = user.authenticate("admin", "Latte#2026")
+    assert again and not again.must_change_password
+    assert user.authenticate("admin", "admin") is None
+
+
+def test_admin_reset_forces_owner_to_change(db):
+    from app.models import user
+
+    sid = user.save(user.User(None, "somchai", "สมชาย", "staff"), "Temp#1234")
+    user.set_password(sid, "Reset#5678", must_change=True)
+    u = user.authenticate("somchai", "Reset#5678")
+    assert u and u.must_change_password
+
+
+def test_old_hash_upgraded_on_login(db, monkeypatch):
+    from app.models import user
+
+    sid = user.save(user.User(None, "barista", "", "staff"), "Mocha#777")
+    old = db.scalar("SELECT password_hash FROM users WHERE id=%s", (sid,))
+    assert old.split("$")[1] == "1000"
+    monkeypatch.setattr(user, "PBKDF2_ITERATIONS", 2000)   # จำลองว่าเวอร์ชันใหม่เพิ่มรอบ
+    assert user.authenticate("barista", "Mocha#777")
+    new = db.scalar("SELECT password_hash FROM users WHERE id=%s", (sid,))
+    assert new.split("$")[1] == "2000" and user.authenticate("barista", "Mocha#777")
+    assert user.PBKDF2_ITERATIONS >= 2000 and user.needs_rehash(old)
+
+
+def test_production_iterations_meet_owasp():
+    import re
+
+    src = (Path(__file__).resolve().parent.parent / "app" / "models" / "user.py").read_text(encoding="utf-8")
+    assert int(re.search(r"PBKDF2_ITERATIONS = ([\d_]+)", src).group(1).replace("_", "")) >= 600_000

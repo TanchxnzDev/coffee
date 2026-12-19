@@ -45,9 +45,21 @@ def _v3(cur: Any) -> None:
         cur.execute("ALTER TABLE audit_log ADD COLUMN station_id INT UNSIGNED NULL AFTER user_id")
 
 
+def _v4(cur: Any) -> None:
+    """บังคับเปลี่ยนรหัส (users.must_change_password) + วันทำการ (orders.business_date)"""
+    if _column_type(cur, "users", "must_change_password") is None:
+        cur.execute("ALTER TABLE users ADD COLUMN must_change_password TINYINT(1) NOT NULL DEFAULT 0 AFTER is_active")
+    if _column_type(cur, "orders", "business_date") is None:
+        cur.execute("ALTER TABLE orders ADD COLUMN business_date DATE NULL AFTER status")
+        cur.execute("ALTER TABLE orders ADD KEY ix_orders_business_date (business_date, status)")
+    # บิลเก่า: วันทำการ = วันที่ชำระ (ร้านเดิมใช้วันตามปฏิทินมาตลอด)
+    cur.execute("UPDATE orders SET business_date = DATE(COALESCE(completed_at, created_at)) WHERE business_date IS NULL")
+
+
 MIGRATIONS: list[tuple[int, Callable[[Any], None]]] = [
     (2, _v2),
     (3, _v3),
+    (4, _v4),
 ]
 LATEST = max(v for v, _ in MIGRATIONS)
 
