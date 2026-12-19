@@ -55,7 +55,7 @@
 ## ติดตั้งที่ร้าน (ไม่ต้องมี Python)
 
 1. ติดตั้ง [XAMPP](https://www.apachefriends.org) → Start MySQL (ตั้ง Autostart ไว้)
-2. ดับเบิลคลิก **`CoffeePOS-Setup-1.2.1.exe`** → ถัดไป → ติดตั้ง (หน้าจอภาษาไทย ไม่ต้องสิทธิ์ admin)
+2. ดับเบิลคลิก **`CoffeePOS-Setup-1.2.2.exe`** → ถัดไป → ติดตั้ง (หน้าจอภาษาไทย ไม่ต้องสิทธิ์ admin)
 3. เปิด Coffee POS จากไอคอนบนเดสก์ท็อป → เข้าสู่ระบบ admin / admin → ระบบบังคับตั้งรหัสใหม่ทันที
 
 - ติดตั้งที่ `%LOCALAPPDATA%\Programs\CoffeePOS` • ถอนการติดตั้งได้ที่ Settings → Apps
@@ -87,7 +87,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pytest -q
 ```
 
-- 68 tests — ใช้ฐานข้อมูลแยก `coffee_pos_test` (ลบสร้างใหม่ทุกรอบ) ไม่แตะข้อมูลจริง
+- 85 tests — ใช้ฐานข้อมูลแยก `coffee_pos_test` (ลบสร้างใหม่ทุกรอบ) ไม่แตะข้อมูลจริง
 - ปลั๊กอินทดสอบด้วยการจำลองการตอบกลับของแต่ละบริการ ไม่ใช้คีย์จริง
 - MySQL ไม่ใช่ root/ไม่มีรหัส → ตั้ง env `POS_TEST_USER`, `POS_TEST_PASSWORD`, `POS_TEST_HOST`, `POS_TEST_PORT`
 - Smoke test หน้าจอ (เปิดหน้าต่างจริง): `.\.venv\Scripts\python.exe tools\ui_smoke.py <โฟลเดอร์เก็บภาพ>`
